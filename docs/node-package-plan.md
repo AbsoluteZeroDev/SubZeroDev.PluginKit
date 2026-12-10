@@ -42,10 +42,11 @@ waits until a Node host exists.
 | N1 | `versioning`, `json`, `schemas` | Corpora and shared vectors pass |
 | N2 | `app`, `artifacts` | In-process app tests pass, mirroring the .NET authoring tests |
 | N3 | `package` | Descriptors match the .NET builder byte for byte on the shared vectors |
-| N4 | Node fixture plugin, cross-language tests, npm release job | The .NET host passes every lifecycle test against the Node plugin; CI publishes with provenance on a tag |
+| N4 | Node fixture plugin, cross-language tests, npm release job | The .NET host passes every lifecycle test against the Node plugin; CI publishes through npm trusted publishing, with provenance, on a tag |
 
 ## Owner decisions before N4
 
 - The `@subzerodev` npm scope must exist and belong to the owner.
-- An `NPM_TOKEN` repository secret, created and added by the owner.
+- An npm trusted publisher for the package, naming this repository and its release workflow, set up by the
+  owner. No npm token is stored.
 - The licence, shared with the .NET packages.

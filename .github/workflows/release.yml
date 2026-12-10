@@ -1,7 +1,11 @@
 name: release
 
 # Publishes the packages to NuGet.org when a version tag is pushed, e.g. v0.1.0.
-# The NUGET_API_KEY secret is created and added by the repository owner.
+#
+# Publishing uses NuGet.org trusted publishing: no long-lived API key is stored. The job exchanges its
+# GitHub OIDC token for a short-lived key that NuGet.org issues only to this repository and this workflow
+# file, as named in a trusted publishing policy the package owner creates on NuGet.org. The NUGET_USER
+# repository variable holds that owner's NuGet.org profile name (not an email address).
 
 on:
   push:
@@ -9,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write # trusted publishing: lets the job request a GitHub OIDC token
 
 jobs:
   publish:
@@ -31,12 +36,18 @@ jobs:
         with:
           name: packages-${{ steps.version.outputs.value }}
           path: artifacts/packages
-      - name: Push to NuGet.org
+      - name: Check the NuGet.org user is configured
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_USER: ${{ vars.NUGET_USER }}
         run: |
-          if [ -z "$NUGET_API_KEY" ]; then
-            echo "::error::The NUGET_API_KEY repository secret is not set."
+          if [ -z "$NUGET_USER" ]; then
+            echo "::error::The NUGET_USER repository variable is not set to the NuGet.org profile name."
             exit 1
           fi
-          dotnet nuget push "artifacts/packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: Get a short-lived NuGet.org key
+        id: nuget
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push to NuGet.org
+        run: dotnet nuget push "artifacts/packages/*.nupkg" --api-key "${{ steps.nuget.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
