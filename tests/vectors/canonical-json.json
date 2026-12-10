@@ -1,0 +1,65 @@
+{
+  "description": "RFC 8785 canonical form. input is strict JSON text; output is its canonical serialization, or error true where none exists.",
+  "cases": [
+    {
+      "name": "members sorted, numbers normalized",
+      "input": "{\"b\":1,\"a\":[true,null,1.5e3],\"€\":\"x\",\"😀\":0}",
+      "output": "{\"a\":[true,null,1500],\"b\":1,\"€\":\"x\",\"😀\":0}"
+    },
+    {
+      "name": "UTF-16 order, not code point order",
+      "input": "{\"\\ue000\":1,\"😀\":2,\"\\u00e9\":3,\"Z\":4,\"a\":5}",
+      "output": "{\"Z\":4,\"a\":5,\"é\":3,\"😀\":2,\"\":1}"
+    },
+    {
+      "name": "whitespace removed",
+      "input": "{ \"a\" : [ 1 , 2 ] , \"b\" : { } }",
+      "output": "{\"a\":[1,2],\"b\":{}}"
+    },
+    {
+      "name": "nested objects sorted",
+      "input": "{\"z\":{\"y\":1,\"x\":[{\"b\":0,\"a\":0}]}}",
+      "output": "{\"z\":{\"x\":[{\"a\":0,\"b\":0}],\"y\":1}}"
+    },
+    {
+      "name": "string escapes",
+      "input": "\"\\u0000\\u001f\\b\\f\\n\\r\\t\\\"\\\\\\/\"",
+      "output": "\"\\u0000\\u001f\\b\\f\\n\\r\\t\\\"\\\\/\""
+    },
+    {
+      "name": "characters left unescaped",
+      "input": "\"\\u007f\\u00e9\\u2028\\ud83d\\ude00\"",
+      "output": "\"é 😀\""
+    },
+    {
+      "name": "zero",
+      "input": "[0, -0, 0.0, 0e5]",
+      "output": "[0,0,0,0]"
+    },
+    {
+      "name": "integers",
+      "input": "[1E2, 1.0, 4.50, 9007199254740993]",
+      "output": "[100,1,4.5,9007199254740992]"
+    },
+    {
+      "name": "thresholds",
+      "input": "[1e20, 1e21, 0.000001, 1e-7, 2e-3]",
+      "output": "[100000000000000000000,1e+21,0.000001,1e-7,0.002]"
+    },
+    {
+      "name": "shortest round trip",
+      "input": "[123.456, 0.1, 333333333.33333329, -1.5e-10, 1E30, 0.000000000000000000000000001]",
+      "output": "[123.456,0.1,333333333.3333333,-1.5e-10,1e+30,1e-27]"
+    },
+    {
+      "name": "extremes",
+      "input": "[5e-324, 1.7976931348623157e308, -1.7976931348623157e308]",
+      "output": "[5e-324,1.7976931348623157e+308,-1.7976931348623157e+308]"
+    },
+    {
+      "name": "number too large for a double",
+      "input": "[1e400]",
+      "error": true
+    }
+  ]
+}

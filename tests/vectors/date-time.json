@@ -1,0 +1,125 @@
+{
+  "description": "RFC 3339 date-time as JSON Schema's format defines it: calendar dates checked, a leap second only at 23:59:60 UTC, an offset required.",
+  "cases": [
+    {
+      "text": "2026-12-10T16:39:00Z",
+      "valid": true
+    },
+    {
+      "text": "2026-12-10T16:39:00.1234567Z",
+      "valid": true
+    },
+    {
+      "text": "2026-12-10t16:39:00z",
+      "valid": true
+    },
+    {
+      "text": "2026-12-10T16:39:00+02:00",
+      "valid": true
+    },
+    {
+      "text": "2026-12-10T16:39:00-23:59",
+      "valid": true
+    },
+    {
+      "text": "2024-02-29T00:00:00Z",
+      "valid": true
+    },
+    {
+      "text": "2000-02-29T00:00:00Z",
+      "valid": true
+    },
+    {
+      "text": "0000-01-01T00:00:00Z",
+      "valid": true
+    },
+    {
+      "text": "2016-12-31T23:59:60Z",
+      "valid": true
+    },
+    {
+      "text": "2016-12-31T18:59:60-05:00",
+      "valid": true
+    },
+    {
+      "text": "2017-01-01T00:59:60+01:00",
+      "valid": true
+    },
+    {
+      "text": "2023-02-29T00:00:00Z",
+      "valid": false
+    },
+    {
+      "text": "1900-02-29T00:00:00Z",
+      "valid": false
+    },
+    {
+      "text": "2026-13-01T00:00:00Z",
+      "valid": false
+    },
+    {
+      "text": "2026-00-10T00:00:00Z",
+      "valid": false
+    },
+    {
+      "text": "2026-04-31T00:00:00Z",
+      "valid": false
+    },
+    {
+      "text": "2026-12-00T00:00:00Z",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10T24:00:00Z",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10T23:60:00Z",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10T12:00:60Z",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10T23:59:61Z",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10 16:39:00Z",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10T16:39:00",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10T16:39:00+0200",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10T16:39Z",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10T16:39:00.Z",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10T16:39:00+24:00",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10T16:39:00+02:60",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10T16:39:00Z\n",
+      "valid": false
+    },
+    {
+      "text": "2026-12-10",
+      "valid": false
+    }
+  ]
+}

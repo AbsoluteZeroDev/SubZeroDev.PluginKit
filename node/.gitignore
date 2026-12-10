@@ -1,0 +1,4 @@
+dist/
+src/schemas/embedded.ts
+# Copied from the repository root at pack time; one licence file, one source.
+LICENSE

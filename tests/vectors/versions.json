@@ -1,0 +1,86 @@
+{
+  "description": "SemVer 2.0.0 parsing beyond the contract corpus. valid and invalid: strings a parser accepts or refuses. equalPrecedence: pairs that compare equal (build metadata is ignored). ascending: versions in strictly ascending precedence, including identifiers past 64 bits. release: whether the text is a bare MAJOR.MINOR.PATCH.",
+  "valid": [
+    "0.0.0",
+    "1.0.0",
+    "1.0.0-alpha",
+    "1.0.0-alpha.1",
+    "1.0.0-0.3.7",
+    "1.0.0-x.7.z.92",
+    "1.0.0-x-y-z.--",
+    "1.0.0-0A.is.legal",
+    "1.0.0+20130313144700",
+    "1.0.0-beta+exp.sha.5114f85",
+    "99999999999999999999.0.0"
+  ],
+  "invalid": [
+    "",
+    " 1.0.0",
+    "1.0.0 ",
+    "1.0.0\n",
+    "v1.0.0",
+    "01.0.0",
+    "1.00.0",
+    "1.0",
+    "1.2.3.4",
+    "1.0.0-",
+    "1.0.0+",
+    "1.0.0-01",
+    "1.0.0-alpha..1",
+    "1.0.0+build..1",
+    "1.0.0-α",
+    "١.0.0",
+    "1.0.0-alpha_1"
+  ],
+  "equalPrecedence": [
+    [
+      "1.0.0+build",
+      "1.0.0"
+    ],
+    [
+      "1.0.0-alpha+a",
+      "1.0.0-alpha+b"
+    ],
+    [
+      "99999999999999999999.0.0",
+      "99999999999999999999.0.0+x"
+    ]
+  ],
+  "ascending": [
+    "1.0.0-2",
+    "1.0.0-10",
+    "1.0.0-99999999999999999998",
+    "1.0.0-99999999999999999999",
+    "1.0.0-A",
+    "1.0.0-a",
+    "1.0.0",
+    "18446744073709551615.0.0",
+    "18446744073709551616.0.0"
+  ],
+  "release": [
+    {
+      "text": "1.0.0",
+      "expected": true
+    },
+    {
+      "text": "0.0.0",
+      "expected": true
+    },
+    {
+      "text": "1.0.0-alpha",
+      "expected": false
+    },
+    {
+      "text": "1.0.0+build",
+      "expected": false
+    },
+    {
+      "text": "01.0.0",
+      "expected": false
+    },
+    {
+      "text": "1.0.0\n",
+      "expected": false
+    }
+  ]
+}

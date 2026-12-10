@@ -1,0 +1,25 @@
+{
+  "description": "Timestamps as the packages write them: UTC, seven fractional digits, a Z suffix. input is an RFC 3339 instant with at most millisecond precision; output is the written form.",
+  "cases": [
+    {
+      "input": "2026-12-10T16:39:00Z",
+      "output": "2026-12-10T16:39:00.0000000Z"
+    },
+    {
+      "input": "2026-12-10T16:39:00.123+02:00",
+      "output": "2026-12-10T14:39:00.1230000Z"
+    },
+    {
+      "input": "2026-12-31T23:30:00-01:00",
+      "output": "2027-01-01T00:30:00.0000000Z"
+    },
+    {
+      "input": "0001-01-01T00:00:00Z",
+      "output": "0001-01-01T00:00:00.0000000Z"
+    },
+    {
+      "input": "9999-12-31T23:59:59.999Z",
+      "output": "9999-12-31T23:59:59.9990000Z"
+    }
+  ]
+}
