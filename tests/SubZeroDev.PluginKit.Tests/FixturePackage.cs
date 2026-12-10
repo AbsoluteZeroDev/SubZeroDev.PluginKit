@@ -56,8 +56,12 @@ internal sealed class FixturePackage : IDisposable
 
     public static string DotNet { get; } = FindDotNet();
 
-    public static string Node { get; } = FindOnPath(OperatingSystem.IsWindows() ? "node.exe" : "node")
-        ?? throw new InvalidOperationException("The Node fixture needs node on PATH.");
+    private static readonly Lazy<string> NodeExecutable = new(() =>
+        FindOnPath(OperatingSystem.IsWindows() ? "node.exe" : "node")
+            ?? throw new InvalidOperationException("The Node fixture needs node on PATH."));
+
+    /// <summary>Node, found on PATH only when a Node test asks, so the .NET tests run without it.</summary>
+    public static string Node => NodeExecutable.Value;
 
     public static HostDescription Host { get; } = new()
     {
@@ -182,6 +186,12 @@ internal sealed class FixturePackage : IDisposable
             }
 
             var from = Path.Combine(NodePackage, "node_modules", name);
+            if (!File.Exists(Path.Combine(from, "package.json")))
+            {
+                throw new InvalidOperationException(
+                    $"The Node fixture needs the kit's dependency {name} in node/node_modules: run npm --prefix node ci.");
+            }
+
             CopyDirectory(from, Path.Combine(modules, name));
             foreach (var dependency in Dependencies(Path.Combine(from, "package.json")))
             {

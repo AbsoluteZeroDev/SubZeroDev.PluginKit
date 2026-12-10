@@ -9,7 +9,7 @@ Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldes
 
 ### 2026-12-11 — S4: the Node fixture ships the kit under the npm alias `subzerodev-plugin-kit`
 Context: the contract's `packagePath` admits only letters, digits and `. _ + -`, on purpose, so host languages agree on case and normalization. npm installs a scoped package at `node_modules/@subzerodev/plugin-kit`, which a package descriptor therefore cannot list; the first Node fixture build was refused for exactly that.
-Chosen: the fixture imports `subzerodev-plugin-kit`, the name `npm install subzerodev-plugin-kit@npm:@subzerodev/plugin-kit` installs the kit under, and the README tells plugin authors to do the same or bundle. The tests assemble that layout from `node/` (package.json, dist, and the runtime dependencies npm installed there) with no network access.
+Chosen: the fixture imports `subzerodev-plugin-kit`, the name `npm install subzerodev-plugin-kit@npm:@subzerodev/plugin-kit` installs the kit under, and the README tells plugin authors to do the same, once the kit is on npm (S5), or bundle. The tests assemble that layout from `node/` (package.json, dist, and the runtime dependencies npm installed there) with no network access.
 Rejected: widening the contract's path alphabet, which is the contract's decision and not this kit's; renaming the npm package to an unscoped name before its first release, which the design does not ask for; requiring a bundler, which adds a build step and a download to every plugin.
 
 ### 2026-12-11 — S4: one lifecycle suite, run once per fixture runtime

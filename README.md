@@ -112,8 +112,8 @@ await PackageBuilder.writeDescriptor('dist/my-plugin', { mode: PackageModes.deve
 The shared vectors in `tests/vectors/` run against both implementations, so they agree byte for byte.
 
 A package path may hold only letters, digits and `. _ + -`, so a plugin cannot ship
-`node_modules/@subzerodev/plugin-kit`. Install the kit under an npm alias and import it by that name, or
-bundle the plugin into one script:
+`node_modules/@subzerodev/plugin-kit`. Once the kit is on npm, install it under an alias and import it by
+that name, or bundle the plugin into one script:
 
 ```powershell
 npm install subzerodev-plugin-kit@npm:@subzerodev/plugin-kit
