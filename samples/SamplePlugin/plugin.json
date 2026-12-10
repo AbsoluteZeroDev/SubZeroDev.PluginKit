@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "sample.wordcount",
+  "name": "Word Count",
+  "version": "1.0.0",
+  "description": "Counts the words and lines in a note.",
+  "license": "MIT",
+  "commands": [
+    {
+      "id": "count",
+      "description": "Count the words and lines in a note, ignoring stop words.",
+      "idempotency": "idempotent",
+      "inputSchema": "schemas/count.input.schema.json",
+      "outputSchema": "schemas/count.output.schema.json"
+    }
+  ],
+  "runtimes": [
+    { "id": "dotnet", "type": "dotnet", "entrypoint": [ "Sample.WordCount.dll" ] }
+  ],
+  "capabilities": {}
+}

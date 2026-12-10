@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Sample.Notes</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SubZeroDev.PluginKit.Hosting" />
+    <!-- Only for PackageBuilder: a plugin's own build normally writes its descriptor. -->
+    <PackageReference Include="SubZeroDev.PluginKit.Authoring" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Builds the sample plugin first; the host loads it as a package directory, never as an assembly. -->
+    <ProjectReference Include="../SamplePlugin/SamplePlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>SamplePluginOutput</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)../SamplePlugin/bin/$(Configuration)/$(TargetFramework)/</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

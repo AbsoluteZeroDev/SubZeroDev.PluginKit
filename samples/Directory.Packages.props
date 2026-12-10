@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <PluginKitVersion Condition="'$(PluginKitVersion)' == ''">0.1.0</PluginKitVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="SubZeroDev.PluginKit.Abstractions" Version="$(PluginKitVersion)" />
+    <PackageVersion Include="SubZeroDev.PluginKit.Hosting" Version="$(PluginKitVersion)" />
+    <PackageVersion Include="SubZeroDev.PluginKit.Authoring" Version="$(PluginKitVersion)" />
+  </ItemGroup>
+</Project>

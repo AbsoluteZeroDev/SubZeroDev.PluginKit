@@ -1,0 +1,42 @@
+name: release
+
+# Publishes the packages to NuGet.org when a version tag is pushed, e.g. v0.1.0.
+# The NUGET_API_KEY secret is created and added by the repository owner.
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Read the version from the tag
+        id: version
+        run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - run: dotnet build SubZeroDev.PluginKit.slnx -c Release -p:Version=${{ steps.version.outputs.value }}
+      - run: dotnet test SubZeroDev.PluginKit.slnx -c Release --no-build
+      - run: dotnet pack SubZeroDev.PluginKit.slnx -c Release --no-build -p:Version=${{ steps.version.outputs.value }} -o artifacts/packages
+      - run: dotnet run --project samples/SampleHost -c Release -p:PluginKitVersion=${{ steps.version.outputs.value }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ steps.version.outputs.value }}
+          path: artifacts/packages
+      - name: Push to NuGet.org
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          if [ -z "$NUGET_API_KEY" ]; then
+            echo "::error::The NUGET_API_KEY repository secret is not set."
+            exit 1
+          fi
+          dotnet nuget push "artifacts/packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate

@@ -64,6 +64,18 @@ return await app.RunAsync(args);
 keeps stdout machine-only, logs JSON lines to stderr, and maps results to the contract's exit codes.
 `PackageBuilder.WriteDescriptorAsync` writes `plugin-package.json` for a package directory.
 
+## Samples
+
+`samples/` holds a second host (`SampleHost`, a notes app) and a plugin for it (`SamplePlugin`, a word
+counter). They reference the PluginKit **packages**, not the source projects, so they prove a host can use
+the packages unchanged. The host runs the lifecycle end to end and exits non-zero if any step departs from
+the contract.
+
+```powershell
+dotnet pack SubZeroDev.PluginKit.slnx -c Release -o artifacts/packages
+dotnet run --project samples/SampleHost -c Release
+```
+
 ## Building
 
 ```powershell
