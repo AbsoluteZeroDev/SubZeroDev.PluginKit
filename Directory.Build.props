@@ -15,7 +15,8 @@
     <VersionPrefix>0.1.0</VersionPrefix>
     <Authors>AbsoluteZeroDev</Authors>
     <Company>AbsoluteZeroDev</Company>
-    <Copyright>Copyright (c) AbsoluteZeroDev</Copyright>
+    <Copyright>Copyright (c) 2026 AbsoluteZeroDev</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/AbsoluteZeroDev/SubZeroDev.PluginKit</PackageProjectUrl>
     <RepositoryUrl>https://github.com/AbsoluteZeroDev/SubZeroDev.PluginKit</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
