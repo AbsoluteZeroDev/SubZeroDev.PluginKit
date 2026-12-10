@@ -90,12 +90,12 @@ test('a rerun replaces the descriptor and still leaves out the signature', async
   assert.equal(JSON.parse(readFileSync(join(root, PackageBuilder.fileName), 'utf8')).mode, 'development');
 });
 
-test('a manifest path with backslashes is written with slashes', async () => {
+test('a manifest path with backslashes is written with slashes', { skip: process.platform !== 'win32' && 'a backslash is a file name character here' }, async () => {
   writeFiles(root, { 'meta/plugin.json': manifest('slash.plugin', '1.0.0') });
   const descriptor = await PackageBuilder.writeDescriptor(root, { manifestPath: 'meta\\plugin.json', extensionPath: 'meta\\extension.json' });
   assert.equal(descriptor.manifest, 'meta/plugin.json');
   assert.equal(descriptor.extension, 'meta/extension.json');
-}, { skip: process.platform !== 'win32' && 'a backslash is a file name character here' });
+});
 
 test('a missing manifest is refused', async () => {
   await assert.rejects(PackageBuilder.writeDescriptor(root), { code: 'ENOENT' });
