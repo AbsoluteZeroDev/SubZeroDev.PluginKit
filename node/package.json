@@ -1,0 +1,40 @@
+{
+  "name": "@subzerodev/plugin-kit",
+  "version": "0.1.0",
+  "description": "PluginContract authoring kit for Node: SemVer ranges, strict and canonical JSON, and the contract's schemas.",
+  "license": "MIT",
+  "author": "AbsoluteZeroDev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AbsoluteZeroDev/SubZeroDev.PluginKit.git",
+    "directory": "node"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "embed": "node scripts/embed-schemas.mjs",
+    "build": "npm run embed && tsc -p tsconfig.json",
+    "test": "node --test test/*.test.mjs",
+    "prepack": "npm run build && node -e \"require('node:fs').copyFileSync('../LICENSE', 'LICENSE')\""
+  },
+  "dependencies": {
+    "ajv": "8.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

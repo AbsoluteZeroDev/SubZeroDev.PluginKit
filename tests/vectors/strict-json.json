@@ -1,0 +1,190 @@
+{
+  "description": "Strict JSON parsing: RFC 8259 and nothing more, a duplicate member name refused, nesting to 128 levels. text is parsed as given; valid says whether a strict parser accepts it.",
+  "cases": [
+    {
+      "name": "object",
+      "text": "{\"a\":1}",
+      "valid": true
+    },
+    {
+      "name": "whitespace around values",
+      "text": " \t\r\n[1, 2.5e-3, -0, true, false, null, \"x\"] \n",
+      "valid": true
+    },
+    {
+      "name": "scalar at the top level",
+      "text": "0",
+      "valid": true
+    },
+    {
+      "name": "escapes",
+      "text": "\"\\u00e9\\u00E9\\ud83d\\ude00\\/\\b\\f\\n\\r\\t\\\"\\\\\"",
+      "valid": true
+    },
+    {
+      "name": "member named __proto__",
+      "text": "{\"__proto__\":1}",
+      "valid": true
+    },
+    {
+      "name": "same name in different objects",
+      "text": "{\"a\":{\"a\":1},\"b\":{\"a\":2}}",
+      "valid": true
+    },
+    {
+      "name": "nesting at 128",
+      "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+      "valid": true
+    },
+    {
+      "name": "nesting at 129",
+      "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+      "valid": false
+    },
+    {
+      "name": "duplicate member",
+      "text": "{\"a\":1,\"a\":2}",
+      "valid": false
+    },
+    {
+      "name": "duplicate nested member",
+      "text": "{\"x\":{\"b\":1,\"b\":1}}",
+      "valid": false
+    },
+    {
+      "name": "duplicate through an escape",
+      "text": "{\"a\":1,\"\\u0061\":2}",
+      "valid": false
+    },
+    {
+      "name": "trailing comma in an array",
+      "text": "[1,]",
+      "valid": false
+    },
+    {
+      "name": "trailing comma in an object",
+      "text": "{\"a\":1,}",
+      "valid": false
+    },
+    {
+      "name": "line comment",
+      "text": "// x\n1",
+      "valid": false
+    },
+    {
+      "name": "block comment",
+      "text": "/* x */ 1",
+      "valid": false
+    },
+    {
+      "name": "single quotes",
+      "text": "{'a':1}",
+      "valid": false
+    },
+    {
+      "name": "leading zero",
+      "text": "01",
+      "valid": false
+    },
+    {
+      "name": "bare fraction point",
+      "text": "1.",
+      "valid": false
+    },
+    {
+      "name": "no integer part",
+      "text": ".5",
+      "valid": false
+    },
+    {
+      "name": "plus sign",
+      "text": "+1",
+      "valid": false
+    },
+    {
+      "name": "NaN",
+      "text": "NaN",
+      "valid": false
+    },
+    {
+      "name": "Infinity",
+      "text": "Infinity",
+      "valid": false
+    },
+    {
+      "name": "missing comma",
+      "text": "[1 2]",
+      "valid": false
+    },
+    {
+      "name": "two values",
+      "text": "1 2",
+      "valid": false
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "valid": false
+    },
+    {
+      "name": "whitespace only",
+      "text": " ",
+      "valid": false
+    },
+    {
+      "name": "raw control character in a string",
+      "text": "\"a\u0001b\"",
+      "valid": false
+    },
+    {
+      "name": "raw tab in a string",
+      "text": "\"a\tb\"",
+      "valid": false
+    },
+    {
+      "name": "unknown escape",
+      "text": "\"\\x\"",
+      "valid": false
+    },
+    {
+      "name": "short unicode escape",
+      "text": "\"\\u12\"",
+      "valid": false
+    },
+    {
+      "name": "byte order mark",
+      "text": "﻿{}",
+      "valid": false
+    },
+    {
+      "name": "no-break space as whitespace",
+      "text": " 1",
+      "valid": false
+    },
+    {
+      "name": "unterminated string",
+      "text": "\"abc",
+      "valid": false
+    },
+    {
+      "name": "member without a value",
+      "text": "{\"a\"}",
+      "valid": false
+    },
+    {
+      "name": "number as a member name",
+      "text": "{1:2}",
+      "valid": false
+    },
+    {
+      "name": "truncated literal",
+      "text": "tru",
+      "valid": false
+    },
+    {
+      "name": "literal in capitals",
+      "text": "True",
+      "valid": false
+    }
+  ]
+}

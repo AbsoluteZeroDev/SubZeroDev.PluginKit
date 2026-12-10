@@ -64,6 +64,23 @@ return await app.RunAsync(args);
 keeps stdout machine-only, logs JSON lines to stderr, and maps results to the contract's exit codes.
 `PackageBuilder.WriteDescriptorAsync` writes `plugin-package.json` for a package directory.
 
+## Node
+
+`node/` holds `@subzerodev/plugin-kit`, the Node counterpart for plugin authors. ESM, TypeScript
+declarations, Node 22 or later, one runtime dependency (Ajv). It is not on npm yet; the plan is in
+[docs/node-package-plan.md](docs/node-package-plan.md).
+
+```js
+import { PluginVersion, VersionRange, parseStrictJson, canonicalSha256Hex, validateContract } from '@subzerodev/plugin-kit';
+
+VersionRange.parse('>=1.0.0 <2.0.0').isSatisfiedBy(PluginVersion.parse('1.4.2')); // true
+const manifest = parseStrictJson(bytes); // duplicate member names refused
+validateContract('plugin-manifest', manifest); // { valid, errors }
+canonicalSha256Hex(manifest); // RFC 8785, as the .NET packages hash it
+```
+
+The shared vectors in `tests/vectors/` run against both implementations, so they agree byte for byte.
+
 ## Samples
 
 `samples/` holds a second host (`SampleHost`, a notes app) and a plugin for it (`SamplePlugin`, a word
@@ -81,6 +98,9 @@ dotnet run --project samples/SampleHost -c Release
 ```powershell
 git clone --recurse-submodules https://github.com/AbsoluteZeroDev/SubZeroDev.PluginKit
 dotnet test SubZeroDev.PluginKit.slnx
+npm --prefix node ci
+npm --prefix node run build
+npm --prefix node test
 ```
 
 The `contract` submodule pins the PluginContract commit whose schemas and conformance corpora the tests run.
