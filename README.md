@@ -84,3 +84,7 @@ dotnet test SubZeroDev.PluginKit.slnx
 ```
 
 The `contract` submodule pins the PluginContract commit whose schemas and conformance corpora the tests run.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
