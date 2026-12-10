@@ -6,15 +6,24 @@ using SubZeroDev.PluginKit.Model;
 
 namespace SubZeroDev.PluginKit.Tests;
 
-/// <summary>Drives the whole lifecycle against a real process plugin built from the Authoring package.</summary>
-public sealed class HostLifecycleTests : IAsyncLifetime
+/// <summary>The lifecycle against the fixture plugin built with the .NET kit's Authoring package.</summary>
+public sealed class DotNetHostLifecycleTests() : HostLifecycleTests(FixtureRuntime.DotNet);
+
+/// <summary>
+/// The same lifecycle against the fixture plugin built with the Node kit, <c>@subzerodev/plugin-kit</c>,
+/// run by Node under runtime type <c>node</c>: the path a real host takes with a Node plugin.
+/// </summary>
+public sealed class NodeHostLifecycleTests() : HostLifecycleTests(FixtureRuntime.Node);
+
+/// <summary>Drives the whole lifecycle against a real process plugin.</summary>
+public abstract class HostLifecycleTests(FixtureRuntime runtime) : IAsyncLifetime
 {
     private FixturePackage package = null!;
     private PluginHost host = null!;
 
     public async Task InitializeAsync()
     {
-        package = await FixturePackage.CreateAsync();
+        package = await FixturePackage.CreateAsync(runtime: runtime);
         host = new PluginHost(package.Options(secrets: new Secrets()));
         var install = await host.InstallAsync(package.Source);
         Assert.True(install.Succeeded, install.Reason);
@@ -34,7 +43,7 @@ public sealed class HostLifecycleTests : IAsyncLifetime
         var status = Assert.Single(inspection.Plugins);
         Assert.Equal(PluginState.Active, status.State);
         Assert.Equal(1, inspection.LockGeneration);
-        Assert.Equal("dotnet", status.Runtime);
+        Assert.Equal(runtime == FixtureRuntime.Node ? "node" : "dotnet", status.Runtime);
         Assert.Equal(["fixture.tools@1.0.0"], inspection.ActivationOrder);
         Assert.Empty(status.DisabledContributions);
     }
@@ -153,7 +162,7 @@ public sealed class HostLifecycleTests : IAsyncLifetime
     [Fact]
     public async Task Tampered_release_content_is_not_activated()
     {
-        using var release = await FixturePackage.CreateAsync(PackageModes.Release);
+        using var release = await FixturePackage.CreateAsync(PackageModes.Release, runtime);
         await using (var installer = new PluginHost(release.Options()))
         {
             var install = await installer.InstallAsync(release.Source);
@@ -183,7 +192,7 @@ public sealed class HostLifecycleTests : IAsyncLifetime
     [Fact]
     public async Task The_default_policy_denies_installation()
     {
-        using var other = await FixturePackage.CreateAsync();
+        using var other = await FixturePackage.CreateAsync(runtime: runtime);
         await using var denying = new PluginHost(other.Options(new DenyAllPolicy()));
         var install = await denying.InstallAsync(other.Source);
         Assert.False(install.Succeeded);

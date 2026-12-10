@@ -25,6 +25,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      # The lifecycle tests also run the Node fixture plugin, which loads the built Node package.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm --prefix node ci
+      - run: npm --prefix node run build
       - name: Read the version from the tag
         id: version
         run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"

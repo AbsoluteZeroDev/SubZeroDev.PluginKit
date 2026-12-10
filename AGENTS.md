@@ -32,11 +32,13 @@ edit the submodule here: change the contract in its own repository, then move th
 ## Checks
 
 ```powershell
-dotnet build SubZeroDev.PluginKit.slnx
-dotnet test SubZeroDev.PluginKit.slnx
 npm --prefix node ci
 npm --prefix node run build
 npm --prefix node test
+dotnet build SubZeroDev.PluginKit.slnx
+dotnet test SubZeroDev.PluginKit.slnx
 ```
+
+The Node package is built first: `dotnet test` runs the Node fixture plugin, which loads `node/dist`.
 
 Warnings are errors. CI runs both on Windows and Linux.

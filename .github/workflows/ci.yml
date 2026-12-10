@@ -22,6 +22,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      # The lifecycle tests also run the Node fixture plugin, which loads the built Node package.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: node/package-lock.json
+      - run: npm --prefix node ci
+      - run: npm --prefix node run build
       - run: dotnet build SubZeroDev.PluginKit.slnx -c Release
       - run: dotnet test SubZeroDev.PluginKit.slnx -c Release --no-build --logger "trx;LogFileName=results.trx"
       - run: dotnet pack SubZeroDev.PluginKit.slnx -c Release --no-build -o artifacts/packages

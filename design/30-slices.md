@@ -29,7 +29,7 @@ Acceptance:
 Out of scope: the fixture plugin, cross-language tests, the npm release job.
 
 ## S4 — Node fixture plugin and cross-language tests
-Status: todo
+Status: done
 Depends on: S3
 Acceptance:
 - S4.1 A Node fixture plugin with runtime type `node`, built with this package.
