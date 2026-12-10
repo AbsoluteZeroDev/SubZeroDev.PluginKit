@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Sample.WordCount</AssemblyName>
+    <RootNamespace>Sample.WordCount</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SubZeroDev.PluginKit.Authoring" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="plugin.json;extension.json;schemas/*.json;data/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

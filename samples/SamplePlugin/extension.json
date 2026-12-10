@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0.0",
+  "pluginId": "sample.wordcount",
+  "pluginVersion": "1.0.0",
+  "requires": { "hostId": "sample.notes", "hostApi": ">=1.0.0 <2.0.0", "pluginContractProfile": "1.0.0" },
+  "dependencies": [],
+  "contributions": [
+    { "id": "count", "point": "notes.analyzers", "pointApi": ">=1.0.0 <2.0.0", "kind": "command", "command": "count" },
+    { "id": "stopwords", "point": "notes.stopwords", "pointApi": ">=1.0.0 <2.0.0", "kind": "data", "data": "data/stopwords.json" }
+  ]
+}

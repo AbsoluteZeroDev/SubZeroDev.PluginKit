@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    The samples consume the published packages, never the source projects, so a host that copies them
+    starts from exactly what NuGet serves. CI packs to artifacts/packages first; nuget.config maps the
+    PluginKit IDs to that folder. Restored packages go to a private folder so a repack of the same
+    version is never shadowed by a stale global cache entry.
+  -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <PropertyGroup>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)../artifacts/sample-packages/</RestorePackagesPath>
+    <NoWarn>$(NoWarn);CA1515;CA2007</NoWarn>
+  </PropertyGroup>
+</Project>

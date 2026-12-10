@@ -25,6 +25,8 @@ jobs:
       - run: dotnet build SubZeroDev.PluginKit.slnx -c Release
       - run: dotnet test SubZeroDev.PluginKit.slnx -c Release --no-build --logger "trx;LogFileName=results.trx"
       - run: dotnet pack SubZeroDev.PluginKit.slnx -c Release --no-build -o artifacts/packages
+      # The second host consumes the packed packages, not the source projects.
+      - run: dotnet run --project samples/SampleHost -c Release
       - uses: actions/upload-artifact@v4
         if: matrix.os == 'ubuntu-latest'
         with:
