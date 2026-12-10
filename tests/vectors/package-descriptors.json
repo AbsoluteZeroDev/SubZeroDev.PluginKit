@@ -1,0 +1,61 @@
+{
+  "description": "Package descriptors. Each case writes files (UTF-8, byte for byte) into an empty directory, runs the package builder with the given mode, manifestPath and extensionPath (absent: the default; null: none), and expects plugin-package.json to equal descriptor exactly. Each refused case must make the builder throw and write nothing. A manifest needs string schemaVersion, id, name, version, description and license.",
+  "cases": [
+    {
+      "name": "release: every file but the root descriptor and signature, in ordinal order",
+      "files": {
+        "plugin.json": "{\n  \"schemaVersion\": \"1.0.0\",\n  \"id\": \"vector.basic\",\n  \"name\": \"Vector\",\n  \"version\": \"1.2.3\",\n  \"description\": \"A shared vector.\",\n  \"license\": \"MIT\",\n  \"commands\": []\n}\n",
+        "extension.json": "{}\n",
+        "B.txt": "upper case sorts first",
+        "a.txt": "lower case sorts after upper case",
+        "dir-x": "a dash sorts before a slash",
+        "dir/x": "nested",
+        "dir/plugin-package.json": "only the root descriptor is left out",
+        "plugin-package.json": "a stale descriptor is replaced",
+        "plugin-package.sigstore.json": "{}",
+        ".hidden": "",
+        "crlf.txt": "bytes are hashed as they are\r\n"
+      },
+      "descriptor": "{\n  \"schemaVersion\": \"1.0.0\",\n  \"pluginId\": \"vector.basic\",\n  \"pluginVersion\": \"1.2.3\",\n  \"mode\": \"release\",\n  \"manifest\": \"plugin.json\",\n  \"extension\": \"extension.json\",\n  \"files\": [\n    {\n      \"path\": \".hidden\",\n      \"size\": 0,\n      \"sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"\n    },\n    {\n      \"path\": \"B.txt\",\n      \"size\": 22,\n      \"sha256\": \"f55a1afe005678200bce91a64a82ae2c31414cfd375a7fc351263624d2990ead\"\n    },\n    {\n      \"path\": \"a.txt\",\n      \"size\": 33,\n      \"sha256\": \"f9eea056284043c626fb9c47f7c9192345f55505583074886f61da52f39ada01\"\n    },\n    {\n      \"path\": \"crlf.txt\",\n      \"size\": 30,\n      \"sha256\": \"b2681d070c2da6aced64c00a5b42ff106ae00b4d5c58341337804a3534bae337\"\n    },\n    {\n      \"path\": \"dir-x\",\n      \"size\": 27,\n      \"sha256\": \"f4217d14876b2233328eba1bd77f9cd14b0fcdbbdbc0afd632d6b501f03ca8d2\"\n    },\n    {\n      \"path\": \"dir/plugin-package.json\",\n      \"size\": 36,\n      \"sha256\": \"20d1240b634d9f8a1566bee1e3c50670e04251b4035baead877ebcc328e0225e\"\n    },\n    {\n      \"path\": \"dir/x\",\n      \"size\": 6,\n      \"sha256\": \"233562de1a0288b139c4fa40b7d189f806e906eeb048517aeb67f34ac0e2faf1\"\n    },\n    {\n      \"path\": \"extension.json\",\n      \"size\": 3,\n      \"sha256\": \"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356\"\n    },\n    {\n      \"path\": \"plugin.json\",\n      \"size\": 172,\n      \"sha256\": \"6089b4b80e9bf0f3ac4d6a9543094a95115461180b42ffcc4aae7efa106f72b8\"\n    }\n  ]\n}\n"
+    },
+    {
+      "name": "development: manifest in a folder, no extension, build metadata and a plus sign",
+      "mode": "development",
+      "manifestPath": "manifests/plugin.json",
+      "extensionPath": null,
+      "files": {
+        "manifests/plugin.json": "{\n  \"schemaVersion\": \"1.0.0\",\n  \"id\": \"vector.dev-tools\",\n  \"name\": \"Vector\",\n  \"version\": \"2.0.0-rc.1+build.5\",\n  \"description\": \"A shared vector.\",\n  \"license\": \"MIT\",\n  \"commands\": []\n}\n",
+        "a+b.txt": "System.Text.Json writes + as \\u002B"
+      },
+      "descriptor": "{\n  \"schemaVersion\": \"1.0.0\",\n  \"pluginId\": \"vector.dev-tools\",\n  \"pluginVersion\": \"2.0.0-rc.1\\u002Bbuild.5\",\n  \"mode\": \"development\",\n  \"manifest\": \"manifests/plugin.json\",\n  \"files\": [\n    {\n      \"path\": \"a\\u002Bb.txt\",\n      \"size\": 35,\n      \"sha256\": \"4f1d40e16c5884a81c95ec7bfd12487a3e2d0635530e4e16d8f56f921122b7f8\"\n    },\n    {\n      \"path\": \"manifests/plugin.json\",\n      \"size\": 189,\n      \"sha256\": \"d0150f105f7229a1074c9d6837afa7b8d1227056a2dd56aed7077ab23aca2b38\"\n    }\n  ]\n}\n"
+    }
+  ],
+  "refused": [
+    {
+      "name": "a path outside the portable alphabet",
+      "files": {
+        "plugin.json": "{\n  \"schemaVersion\": \"1.0.0\",\n  \"id\": \"vector.space\",\n  \"name\": \"Vector\",\n  \"version\": \"1.0.0\",\n  \"description\": \"A shared vector.\",\n  \"license\": \"MIT\",\n  \"commands\": []\n}\n",
+        "a b.txt": "space"
+      }
+    },
+    {
+      "name": "a character outside the portable alphabet in a nested path",
+      "files": {
+        "plugin.json": "{\n  \"schemaVersion\": \"1.0.0\",\n  \"id\": \"vector.tilde\",\n  \"name\": \"Vector\",\n  \"version\": \"1.0.0\",\n  \"description\": \"A shared vector.\",\n  \"license\": \"MIT\",\n  \"commands\": []\n}\n",
+        "lib/x~y.js": ""
+      }
+    },
+    {
+      "name": "a manifest without a licence",
+      "files": {
+        "plugin.json": "{\n  \"schemaVersion\": \"1.0.0\",\n  \"id\": \"vector.licence\",\n  \"name\": \"Vector\",\n  \"version\": \"1.0.0\",\n  \"description\": \"A shared vector.\",\n  \"commands\": []\n}\n"
+      }
+    },
+    {
+      "name": "an invalid plugin version",
+      "files": {
+        "plugin.json": "{\n  \"schemaVersion\": \"1.0.0\",\n  \"id\": \"vector.version\",\n  \"name\": \"Vector\",\n  \"version\": \"1.0\",\n  \"description\": \"A shared vector.\",\n  \"license\": \"MIT\",\n  \"commands\": []\n}\n"
+      }
+    }
+  ]
+}

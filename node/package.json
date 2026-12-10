@@ -1,7 +1,7 @@
 {
   "name": "@subzerodev/plugin-kit",
   "version": "0.1.0",
-  "description": "PluginContract authoring kit for Node: SemVer ranges, strict and canonical JSON, and the contract's schemas.",
+  "description": "PluginContract authoring kit for Node: SemVer ranges, strict and canonical JSON, the contract's schemas, a plugin CLI app and the package builder.",
   "license": "MIT",
   "author": "AbsoluteZeroDev",
   "repository": {

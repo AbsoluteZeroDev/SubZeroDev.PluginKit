@@ -100,6 +100,15 @@ process.exitCode = await app.run(process.argv.slice(2));
 Set `process.exitCode` rather than calling `process.exit`, so stdout drains first. Artifacts stay inside
 the output directory and are replaced atomically; the envelope records each one's size and SHA-256.
 
+`PackageBuilder.writeDescriptor` writes `plugin-package.json` for a package directory, with the same bytes
+as the .NET builder:
+
+```js
+import { PackageBuilder, PackageModes } from '@subzerodev/plugin-kit';
+
+await PackageBuilder.writeDescriptor('dist/my-plugin', { mode: PackageModes.development });
+```
+
 The shared vectors in `tests/vectors/` run against both implementations, so they agree byte for byte.
 
 ## Samples
