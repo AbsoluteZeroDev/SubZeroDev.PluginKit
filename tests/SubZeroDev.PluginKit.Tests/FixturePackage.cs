@@ -12,18 +12,28 @@ using SubZeroDev.PluginKit.Model;
 
 namespace SubZeroDev.PluginKit.Tests;
 
+/// <summary>The fixture plugin's two builds: one with the .NET kit, one with the Node kit.</summary>
+public enum FixtureRuntime
+{
+    DotNet,
+    Node,
+}
+
 /// <summary>A scratch directory holding a built copy of the fixture plugin as a development package.</summary>
 internal sealed class FixturePackage : IDisposable
 {
     public const string PluginId = "fixture.tools";
 
-    private FixturePackage(string root)
+    private FixturePackage(string root, FixtureRuntime runtime)
     {
+        Runtime = runtime;
         Root = root;
         Source = Path.Combine(root, "source");
         StoreRoot = Path.Combine(root, "store");
         WorkRoot = Path.Combine(root, "work");
     }
+
+    public FixtureRuntime Runtime { get; }
 
     public string Root { get; }
 
@@ -33,11 +43,21 @@ internal sealed class FixturePackage : IDisposable
 
     public string WorkRoot { get; }
 
-    public static string BuildOutput { get; } = Path.GetFullPath(
-        typeof(FixturePackage).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(a => a.Key == "FixturePluginOutput").Value!);
+    public static string BuildOutput { get; } = Path.GetFullPath(Metadata("FixturePluginOutput"));
+
+    /// <summary>The Node fixture's own files: its manifest and entry script.</summary>
+    public static string NodeSource { get; } = Path.GetFullPath(Metadata("NodeFixturePluginSource"));
+
+    /// <summary>The .NET fixture's source directory, whose schemas, data and extension the Node fixture shares.</summary>
+    public static string DotNetSource { get; } = Path.GetFullPath(Metadata("FixturePluginSource"));
+
+    /// <summary>The Node package, <c>node/</c>, which must be built before these tests run.</summary>
+    public static string NodePackage { get; } = Path.GetFullPath(Metadata("NodePackageRoot"));
 
     public static string DotNet { get; } = FindDotNet();
+
+    public static string Node { get; } = FindOnPath(OperatingSystem.IsWindows() ? "node.exe" : "node")
+        ?? throw new InvalidOperationException("The Node fixture needs node on PATH.");
 
     public static HostDescription Host { get; } = new()
     {
@@ -59,10 +79,18 @@ internal sealed class FixturePackage : IDisposable
         ],
     };
 
-    public static async Task<FixturePackage> CreateAsync(string mode = PackageModes.Development)
+    public static async Task<FixturePackage> CreateAsync(string mode = PackageModes.Development, FixtureRuntime runtime = FixtureRuntime.DotNet)
     {
-        var package = new FixturePackage(Path.Combine(Path.GetTempPath(), "pluginkit-tests", Guid.NewGuid().ToString("N")));
-        CopyDirectory(BuildOutput, package.Source);
+        var package = new FixturePackage(Path.Combine(Path.GetTempPath(), "pluginkit-tests", Guid.NewGuid().ToString("N")), runtime);
+        if (runtime == FixtureRuntime.Node)
+        {
+            AssembleNodeFixture(package.Source);
+        }
+        else
+        {
+            CopyDirectory(BuildOutput, package.Source);
+        }
+
         await PackageBuilder.WriteDescriptorAsync(package.Source, mode);
         if (mode == PackageModes.Release)
         {
@@ -80,7 +108,9 @@ internal sealed class FixturePackage : IDisposable
         // Release fixtures are unsigned, so the signature check is skipped; every byte is still checked.
         PackagePolicy = new PackagePolicy { AllowDevelopment = true, SkipSignature = true },
         Policy = policy ?? Grant(),
-        RuntimeExecutables = new Dictionary<string, string> { [RuntimeTypes.DotNet] = DotNet },
+        RuntimeExecutables = Runtime == FixtureRuntime.Node
+            ? new Dictionary<string, string> { [RuntimeTypes.Node] = Node }
+            : new Dictionary<string, string> { [RuntimeTypes.DotNet] = DotNet },
         Secrets = secrets,
         CacheRoot = Path.Combine(Root, "cache"),
     };
@@ -115,6 +145,68 @@ internal sealed class FixturePackage : IDisposable
         }
     }
 
+    /// <summary>
+    /// Lays the Node fixture out as a plugin author would ship it: the manifest and entry script, the
+    /// schemas, data and extension it shares with the .NET fixture, and a <c>node_modules</c> holding
+    /// the built kit and its runtime dependencies, copied from <c>node/</c> without touching the network.
+    /// The kit goes under its npm alias, <c>subzerodev-plugin-kit</c>: a package path may not contain
+    /// <c>@</c>, so <c>node_modules/@subzerodev/plugin-kit</c> cannot be shipped.
+    /// </summary>
+    private static void AssembleNodeFixture(string target)
+    {
+        if (!File.Exists(Path.Combine(NodePackage, "dist", "index.js")))
+        {
+            throw new InvalidOperationException(
+                "The Node fixture needs the built Node package: run npm --prefix node ci and npm --prefix node run build first.");
+        }
+
+        CopyDirectory(NodeSource, target);
+        File.Copy(Path.Combine(DotNetSource, "extension.json"), Path.Combine(target, "extension.json"));
+        CopyDirectory(Path.Combine(DotNetSource, "schemas"), Path.Combine(target, "schemas"));
+        CopyDirectory(Path.Combine(DotNetSource, "data"), Path.Combine(target, "data"));
+
+        var modules = Path.Combine(target, "node_modules");
+        var kit = Path.Combine(modules, "subzerodev-plugin-kit");
+        Directory.CreateDirectory(kit);
+        File.Copy(Path.Combine(NodePackage, "package.json"), Path.Combine(kit, "package.json"));
+        CopyDirectory(Path.Combine(NodePackage, "dist"), Path.Combine(kit, "dist"));
+
+        // The kit's runtime dependencies and theirs, as npm installed them (flat) under node/node_modules.
+        var copied = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Queue<string>(Dependencies(Path.Combine(NodePackage, "package.json")));
+        while (pending.TryDequeue(out var name))
+        {
+            if (!copied.Add(name))
+            {
+                continue;
+            }
+
+            var from = Path.Combine(NodePackage, "node_modules", name);
+            CopyDirectory(from, Path.Combine(modules, name));
+            foreach (var dependency in Dependencies(Path.Combine(from, "package.json")))
+            {
+                pending.Enqueue(dependency);
+            }
+        }
+    }
+
+    private static IEnumerable<string> Dependencies(string packageJson)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllBytes(packageJson));
+        return document.RootElement.TryGetProperty("dependencies", out var dependencies)
+            ? [.. dependencies.EnumerateObject().Select(p => p.Name)]
+            : [];
+    }
+
+    private static string Metadata(string key) =>
+        typeof(FixturePackage).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == key).Value!;
+
+    private static string? FindOnPath(string name) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(d => Path.Combine(d.Trim('"'), name))
+            .FirstOrDefault(File.Exists);
+
     private static void CopyDirectory(string from, string to)
     {
         Directory.CreateDirectory(to);
@@ -141,9 +233,6 @@ internal sealed class FixturePackage : IDisposable
             return fromRuntime;
         }
 
-        return (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(d => Path.Combine(d, name))
-            .First(File.Exists);
+        return FindOnPath(name) ?? throw new InvalidOperationException("The fixture needs dotnet on PATH.");
     }
 }

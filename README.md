@@ -111,6 +111,17 @@ await PackageBuilder.writeDescriptor('dist/my-plugin', { mode: PackageModes.deve
 
 The shared vectors in `tests/vectors/` run against both implementations, so they agree byte for byte.
 
+A package path may hold only letters, digits and `. _ + -`, so a plugin cannot ship
+`node_modules/@subzerodev/plugin-kit`. Install the kit under an npm alias and import it by that name, or
+bundle the plugin into one script:
+
+```powershell
+npm install subzerodev-plugin-kit@npm:@subzerodev/plugin-kit
+```
+
+`tests/SubZeroDev.PluginKit.NodeFixturePlugin` is a plugin laid out that way. The .NET `PluginHost` runs
+the same lifecycle tests against it as against the .NET fixture, on Windows and Linux.
+
 ## Samples
 
 `samples/` holds a second host (`SampleHost`, a notes app) and a plugin for it (`SamplePlugin`, a word
@@ -127,11 +138,13 @@ dotnet run --project samples/SampleHost -c Release
 
 ```powershell
 git clone --recurse-submodules https://github.com/AbsoluteZeroDev/SubZeroDev.PluginKit
-dotnet test SubZeroDev.PluginKit.slnx
 npm --prefix node ci
 npm --prefix node run build
 npm --prefix node test
+dotnet test SubZeroDev.PluginKit.slnx
 ```
+
+Build the Node package before `dotnet test`: the lifecycle tests run the Node fixture plugin, which loads it.
 
 The `contract` submodule pins the PluginContract commit whose schemas and conformance corpora the tests run.
 

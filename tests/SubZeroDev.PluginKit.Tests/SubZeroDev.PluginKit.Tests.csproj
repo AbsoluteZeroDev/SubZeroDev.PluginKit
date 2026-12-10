@@ -26,5 +26,17 @@
       <_Parameter1>FixturePluginOutput</_Parameter1>
       <_Parameter2>$(MSBuildThisFileDirectory)../SubZeroDev.PluginKit.FixturePlugin/bin/$(Configuration)/$(TargetFramework)/</_Parameter2>
     </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>FixturePluginSource</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)../SubZeroDev.PluginKit.FixturePlugin/</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>NodeFixturePluginSource</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)../SubZeroDev.PluginKit.NodeFixturePlugin/</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>NodePackageRoot</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)../../node/</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 </Project>
