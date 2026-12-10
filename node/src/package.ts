@@ -73,7 +73,8 @@ export const PackageBuilder = Object.freeze({
     if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) {
       throw new TypeError(`${manifestPath} is not a JSON object`);
     }
-    // The members the .NET kit's manifest model requires, so both kits refuse the same manifests.
+    // The string members the .NET kit's manifest model requires. A manifest the contract's schema rejects
+    // for other reasons is the host's to refuse at install; the two builders need not agree on it.
     const members = manifest as Record<string, unknown>;
     const missing = ['schemaVersion', 'id', 'name', 'version', 'description', 'license'].filter((m) => typeof members[m] !== 'string');
     if (missing.length > 0) {

@@ -46,8 +46,9 @@ for (const vector of vectors.cases) {
 for (const vector of vectors.refused) {
   test(`shared vector refused: ${vector.name}`, async () => {
     writeFiles(root, vector.files);
+    writeFileSync(join(root, PackageBuilder.fileName), 'stale\n');
     await assert.rejects(PackageBuilder.writeDescriptor(root));
-    assert.ok(!existsSync(join(root, PackageBuilder.fileName)));
+    assert.equal(readFileSync(join(root, PackageBuilder.fileName), 'utf8'), 'stale\n', 'a refusal leaves the old descriptor alone');
     assert.ok(!readdirSync(root).some((name) => name.endsWith('.tmp')));
   });
 }
@@ -131,6 +132,18 @@ test('a linked directory is refused', async () => {
     assert.ok(!existsSync(join(root, PackageBuilder.fileName)));
   } finally {
     rmSync(join(root, 'lib', 'linked'), { force: true, recursive: false });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('a linked directory is refused even when it is empty', async () => {
+  const outside = mkdtempSync(join(tmpdir(), 'pluginkit-empty-'));
+  try {
+    writeFiles(root, { 'plugin.json': manifest('empty.link', '1.0.0') });
+    symlinkSync(outside, join(root, 'empty'), 'junction');
+    await assert.rejects(PackageBuilder.writeDescriptor(root), /empty is a link/);
+  } finally {
+    rmSync(join(root, 'empty'), { force: true, recursive: false });
     rmSync(outside, { recursive: true, force: true });
   }
 });
