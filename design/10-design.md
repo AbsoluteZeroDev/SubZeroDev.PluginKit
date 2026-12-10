@@ -1,7 +1,7 @@
-# Plan: `@subzerodev/plugin-kit` for Node
+# Design — `@subzerodev/plugin-kit` for Node
 
-Status: N1 and N2 built (`versioning`, `json`, `schemas`, `app`, `artifacts`); N3 and N4 planned. The .NET packages ship first; this package follows them and must agree with
-them byte for byte wherever the contract fixes bytes.
+The .NET packages ship first; this package follows them and must agree with them byte for byte wherever
+the contract fixes bytes. The build order is in [30-slices.md](30-slices.md).
 
 ## Scope
 
@@ -35,18 +35,9 @@ waits until a Node host exists.
    install, start, invoke, crash, timeout and cancellation. This is the test that matters most: it is the
    path a real host will take.
 
-## Slices
-
-| Slice | Delivers | Done when |
-| --- | --- | --- |
-| N1 | `versioning`, `json`, `schemas` | Corpora and shared vectors pass |
-| N2 | `app`, `artifacts` | In-process app tests pass, mirroring the .NET authoring tests |
-| N3 | `package` | Descriptors match the .NET builder byte for byte on the shared vectors |
-| N4 | Node fixture plugin, cross-language tests, npm release job | The .NET host passes every lifecycle test against the Node plugin; CI publishes through npm trusted publishing, with provenance, on a tag |
-
-## Owner decisions before N4
+## Owner decisions before the npm release
 
 - The `@subzerodev` npm scope must exist and belong to the owner.
 - An npm trusted publisher for the package, naming this repository and its release workflow, set up by the
   owner. No npm token is stored.
-- The licence, shared with the .NET packages.
+- The licence, shared with the .NET packages: MIT.

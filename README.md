@@ -68,7 +68,7 @@ keeps stdout machine-only, logs JSON lines to stderr, and maps results to the co
 
 `node/` holds `@subzerodev/plugin-kit`, the Node counterpart for plugin authors. ESM, TypeScript
 declarations, Node 22 or later, one runtime dependency (Ajv). It is not on npm yet; the plan is in
-[docs/node-package-plan.md](docs/node-package-plan.md).
+[design/10-design.md](design/10-design.md), and the build order in [design/30-slices.md](design/30-slices.md).
 
 ```js
 import { PluginVersion, VersionRange, parseStrictJson, canonicalSha256Hex, validateContract } from '@subzerodev/plugin-kit';
