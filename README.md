@@ -79,6 +79,27 @@ validateContract('plugin-manifest', manifest); // { valid, errors }
 canonicalSha256Hex(manifest); // RFC 8785, as the .NET packages hash it
 ```
 
+A plugin is a manifest and a handler per command. `PluginApp` supplies the required CLI surface
+(`manifest`, `validate`, `--help`, `--version`, the contract's options), one envelope on stdout in JSON
+mode, JSON-line logs on stderr, and the contract's exit codes, 130 on SIGINT or SIGTERM:
+
+```js
+import { CommandResult, PluginApp } from '@subzerodev/plugin-kit';
+
+const app = PluginApp.fromManifestFile() // plugin.json beside the entry script
+  .command('report', async (context) => {
+    if (!context.dryRun) {
+      await context.artifacts.writeText('report', 'report.txt', `# ${context.input.title}\n`);
+    }
+    return CommandResult.success('Wrote the report.', { lines: 1 });
+  });
+
+process.exitCode = await app.run(process.argv.slice(2));
+```
+
+Set `process.exitCode` rather than calling `process.exit`, so stdout drains first. Artifacts stay inside
+the output directory and are replaced atomically; the envelope records each one's size and SHA-256.
+
 The shared vectors in `tests/vectors/` run against both implementations, so they agree byte for byte.
 
 ## Samples

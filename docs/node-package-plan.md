@@ -1,6 +1,6 @@
 # Plan: `@subzerodev/plugin-kit` for Node
 
-Status: N1 built (`versioning`, `json`, `schemas`); N2 to N4 planned. The .NET packages ship first; this package follows them and must agree with
+Status: N1 and N2 built (`versioning`, `json`, `schemas`, `app`, `artifacts`); N3 and N4 planned. The .NET packages ship first; this package follows them and must agree with
 them byte for byte wherever the contract fixes bytes.
 
 ## Scope
