@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "1.0.0",
+  "pluginId": "fixture.tools",
+  "pluginVersion": "1.0.0",
+  "requires": { "hostId": "fixture", "hostApi": ">=1.0.0 <2.0.0", "pluginContractProfile": "1.0.0" },
+  "dependencies": [],
+  "contributions": [
+    { "id": "echo", "point": "fixture.commands", "pointApi": ">=1.0.0 <2.0.0", "kind": "command", "command": "echo" },
+    { "id": "fail", "point": "fixture.commands", "pointApi": ">=1.0.0 <2.0.0", "kind": "command", "command": "fail" },
+    { "id": "partial", "point": "fixture.commands", "pointApi": ">=1.0.0 <2.0.0", "kind": "command", "command": "partial" },
+    { "id": "slow", "point": "fixture.commands", "pointApi": ">=1.0.0 <2.0.0", "kind": "command", "command": "slow" },
+    { "id": "crash", "point": "fixture.commands", "pointApi": ">=1.0.0 <2.0.0", "kind": "command", "command": "crash" },
+    { "id": "noisy", "point": "fixture.commands", "pointApi": ">=1.0.0 <2.0.0", "kind": "command", "command": "noisy" },
+    { "id": "secret", "point": "fixture.commands", "pointApi": ">=1.0.0 <2.0.0", "kind": "command", "command": "secret" },
+    { "id": "report", "point": "fixture.commands", "pointApi": ">=1.0.0 <2.0.0", "kind": "command", "command": "report" },
+    { "id": "labels", "point": "fixture.labels", "pointApi": ">=1.0.0 <2.0.0", "kind": "data", "data": "data/labels.json" }
+  ]
+}

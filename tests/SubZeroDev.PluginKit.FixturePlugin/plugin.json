@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "fixture.tools",
+  "name": "Fixture Tools",
+  "version": "1.0.0",
+  "description": "Test plugin that exercises every host outcome.",
+  "license": "MIT",
+  "commands": [
+    { "id": "echo", "description": "Return the input as data.", "idempotency": "idempotent", "inputSchema": "schemas/any.schema.json", "outputSchema": "schemas/any.schema.json" },
+    { "id": "fail", "description": "Fail with exit code 3.", "idempotency": "idempotent", "inputSchema": "schemas/any.schema.json", "outputSchema": "schemas/any.schema.json" },
+    { "id": "partial", "description": "Succeed in part.", "idempotency": "idempotent", "inputSchema": "schemas/any.schema.json", "outputSchema": "schemas/any.schema.json" },
+    { "id": "slow", "description": "Wait until cancelled.", "idempotency": "idempotent", "inputSchema": "schemas/any.schema.json", "outputSchema": "schemas/any.schema.json" },
+    { "id": "crash", "description": "Throw.", "idempotency": "idempotent", "inputSchema": "schemas/any.schema.json", "outputSchema": "schemas/any.schema.json" },
+    { "id": "noisy", "description": "Write junk to stdout.", "idempotency": "idempotent", "inputSchema": "schemas/any.schema.json", "outputSchema": "schemas/any.schema.json" },
+    { "id": "secret", "description": "Report whether the secret is set.", "idempotency": "idempotent", "inputSchema": "schemas/any.schema.json", "outputSchema": "schemas/any.schema.json" },
+    {
+      "id": "report",
+      "description": "Write a report artifact.",
+      "idempotency": "idempotent",
+      "inputSchema": "schemas/report.input.schema.json",
+      "outputSchema": "schemas/report.output.schema.json",
+      "artifacts": [ { "name": "report", "path": "report.txt", "mediaType": "text/plain", "required": true } ]
+    }
+  ],
+  "runtimes": [
+    { "id": "dotnet", "type": "dotnet", "entrypoint": [ "SubZeroDev.PluginKit.FixturePlugin.dll" ] }
+  ],
+  "secrets": [
+    { "id": "token", "required": false, "environmentVariable": "FIXTURE_TOKEN", "description": "A test secret." }
+  ],
+  "capabilities": {
+    "filesystem": { "read": [ "config" ], "write": [ "output" ] }
+  }
+}
