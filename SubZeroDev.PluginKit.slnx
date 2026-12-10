@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SubZeroDev.PluginKit.Abstractions/SubZeroDev.PluginKit.Abstractions.csproj" />
+    <Project Path="src/SubZeroDev.PluginKit.Authoring/SubZeroDev.PluginKit.Authoring.csproj" />
+    <Project Path="src/SubZeroDev.PluginKit.Hosting/SubZeroDev.PluginKit.Hosting.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SubZeroDev.PluginKit.FixturePlugin/SubZeroDev.PluginKit.FixturePlugin.csproj" />
+    <Project Path="tests/SubZeroDev.PluginKit.Tests/SubZeroDev.PluginKit.Tests.csproj" />
+  </Folder>
+</Solution>

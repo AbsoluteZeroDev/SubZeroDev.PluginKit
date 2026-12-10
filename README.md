@@ -1,2 +1,74 @@
 # SubZeroDev.PluginKit
-Reusable .NET host and author packages for SubZeroDev PluginContract app-extension plugins
+
+Reusable .NET packages for hosts and authors of [SubZeroDev PluginContract](https://github.com/The-Running-Dev/SubZeroDev.PluginContract)
+app-extension plugins. The contract decides; these packages implement it once so every host and plugin
+does not have to.
+
+| Package | For | What it holds |
+| --- | --- | --- |
+| `SubZeroDev.PluginKit.Abstractions` | hosts and authors | Contract model, strict JSON, canonical JSON, the contract's JSON Schemas, the shared SemVer and range implementation |
+| `SubZeroDev.PluginKit.Hosting` | hosts | Passive discovery, package verification, resolution, policy, immutable installs with an atomic lock, process invocation, the `PluginHost` lifecycle |
+| `SubZeroDev.PluginKit.Authoring` | plugin authors | The required CLI surface (`PluginApp`), artifacts, logging, and `PackageBuilder` |
+
+The packages carry no host-specific types and no UI framework. They target `net10.0`.
+
+## Hosting
+
+```csharp
+await using var host = new PluginHost(new PluginHostOptions
+{
+    Host = new HostDescription
+    {
+        HostId = "sample",
+        HostApi = "1.0.0",
+        Points = [new ExtensionPoint { Id = "sample.report", Api = "1.0.0", Kinds = [ContributionKinds.Command] }],
+    },
+    Store = new PluginStore(storeRoot),
+    WorkRoot = workRoot,
+    Policy = new GrantPolicy(grants), // the default denies everything
+    RuntimeExecutables = new Dictionary<string, string> { ["dotnet"] = dotnetPath },
+});
+
+await host.InstallAsync(packageDirectory);          // verify, store immutably, commit a new lock generation
+var inspection = await host.StartAsync();            // Discover → Validate → Resolve → Activate
+var result = await host.InvokeAsync("sample.report-tools", "summary", input);
+await host.DeactivateAsync();
+```
+
+The lifecycle is Discover, Validate, Resolve, Activate, Invoke, Deactivate and Inspect.
+
+- **Discovery is passive.** Nothing in a package runs until it is invoked, and only after its bytes were
+  checked against the descriptor, its identity against the lock, and its grants against the host policy.
+- **Installs are immutable.** Each package version lives in a content-addressed read-only directory; the
+  active set is a lock file replaced atomically with a generation number, so a crash leaves the previous
+  set intact.
+- **Invocation is a process boundary.** Argument vectors are built without a shell, secrets travel only by
+  environment variable, stdout must hold exactly one schema-valid envelope, and timeouts and cancellation
+  map to exit codes 124 and 130.
+
+## Authoring
+
+```csharp
+var app = PluginApp.FromManifestFile()
+    .Command("summarize", async context =>
+    {
+        var report = context.GetInput<Report>();
+        await context.Artifacts.WriteTextAsync("summary", "summary.md", Summarize(report));
+        return CommandResult.Success("Summarized the report.", new { lines = report.Lines.Count });
+    });
+
+return await app.RunAsync(args);
+```
+
+`PluginApp` provides `manifest`, `validate`, `--help` and `--version`, parses the contract's options,
+keeps stdout machine-only, logs JSON lines to stderr, and maps results to the contract's exit codes.
+`PackageBuilder.WriteDescriptorAsync` writes `plugin-package.json` for a package directory.
+
+## Building
+
+```powershell
+git clone --recurse-submodules https://github.com/AbsoluteZeroDev/SubZeroDev.PluginKit
+dotnet test SubZeroDev.PluginKit.slnx
+```
+
+The `contract` submodule pins the PluginContract commit whose schemas and conformance corpora the tests run.

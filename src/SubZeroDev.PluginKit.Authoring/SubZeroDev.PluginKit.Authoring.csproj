@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SubZeroDev.PluginKit.Authoring</RootNamespace>
+    <Description>Write SubZeroDev PluginContract plugins in .NET: the required CLI surface (manifest, validate, --help, --version), input and configuration handling, result envelopes, exit codes, cancellation, stderr logging, confined artifact writing and package descriptor generation.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SubZeroDev.PluginKit.Abstractions/SubZeroDev.PluginKit.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SubZeroDev.PluginKit.Tests" />
+  </ItemGroup>
+</Project>

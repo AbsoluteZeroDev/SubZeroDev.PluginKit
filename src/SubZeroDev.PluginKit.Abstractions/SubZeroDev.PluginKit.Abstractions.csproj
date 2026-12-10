@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SubZeroDev.PluginKit</RootNamespace>
+    <Description>Contract types for SubZeroDev PluginContract app-extension plugins: versions and ranges, descriptors, canonical JSON, a fail-closed JSON Schema 2020-12 validator with the contract schemas embedded, and the host and invocation interfaces.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(ContractRoot)schemas/*.schema.json" LogicalName="SubZeroDev.PluginKit.Schemas.%(Filename)%(Extension)" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SubZeroDev.PluginKit.Tests" />
+  </ItemGroup>
+</Project>

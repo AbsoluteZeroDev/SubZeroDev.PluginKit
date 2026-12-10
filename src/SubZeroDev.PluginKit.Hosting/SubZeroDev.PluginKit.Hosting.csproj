@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SubZeroDev.PluginKit.Hosting</RootNamespace>
+    <!-- LibraryImport generates unsafe marshalling for the hard-link check; no hand-written unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>Host runtime for SubZeroDev PluginContract app-extension plugins: passive discovery, package verification, resolution, immutable installs with an atomically replaced lock, lifecycle and out-of-process invocation with envelope validation.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SubZeroDev.PluginKit.Abstractions/SubZeroDev.PluginKit.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SubZeroDev.PluginKit.Tests" />
+  </ItemGroup>
+</Project>
