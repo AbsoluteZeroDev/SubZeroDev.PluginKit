@@ -20,7 +20,7 @@ Acceptance:
 Out of scope: `package`; a Node host surface.
 
 ## S3 — `package`
-Status: todo
+Status: done
 Depends on: S2
 Acceptance:
 - S3.1 A `package` module writes `plugin-package.json`: every file hashed, `/` paths in ordinal order, links refused, LF.

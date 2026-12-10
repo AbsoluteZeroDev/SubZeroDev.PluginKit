@@ -36,3 +36,5 @@ export { ArtifactWriter } from './artifacts.js';
 export type { ArtifactWriteOptions } from './artifacts.js';
 export { CommandContext, CommandResult, PluginApp, PluginLog, pluginLogLevels } from './app.js';
 export type { CommandHandler, JsonObject, PluginAppOptions, PluginLogLevel, RunOptions, TextSink } from './app.js';
+export { PackageBuilder, PackageModes } from './package.js';
+export type { PackageDescriptor, PackageDescriptorOptions, PackageFile, PackageMode } from './package.js';

@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using SubZeroDev.PluginKit.Authoring;
 using SubZeroDev.PluginKit.Json;
+using SubZeroDev.PluginKit.Model;
 using SubZeroDev.PluginKit.Schema;
 using SubZeroDev.PluginKit.Versioning;
 
@@ -37,6 +40,10 @@ public sealed class SharedVectorTests
     public static TheoryData<int> DateTimeCases() => Indexes("date-time.json", "cases");
 
     public static TheoryData<int> TimestampCases() => Indexes("timestamps.json", "cases");
+
+    public static TheoryData<int> DescriptorCases() => Indexes("package-descriptors.json", "cases");
+
+    public static TheoryData<int> RefusedDescriptors() => Indexes("package-descriptors.json", "refused");
 
     [Theory]
     [MemberData(nameof(ValidVersions))]
@@ -134,5 +141,49 @@ public sealed class SharedVectorTests
         var c = Vectors("timestamps.json").GetProperty("cases")[index];
         var instant = DateTimeOffset.Parse(c.GetProperty("input").GetString()!, CultureInfo.InvariantCulture);
         Assert.Equal(c.GetProperty("output").GetString(), ContractJson.FormatTimestamp(instant));
+    }
+
+    [Theory]
+    [MemberData(nameof(DescriptorCases))]
+    public async Task Package_descriptor_is_written_byte_for_byte(int index)
+    {
+        var c = Vectors("package-descriptors.json").GetProperty("cases")[index];
+        using var directory = new ScratchDirectory();
+        WriteFiles(directory.Path, c.GetProperty("files"));
+        var mode = c.TryGetProperty("mode", out var m) ? m.GetString()! : PackageModes.Release;
+        var manifest = c.TryGetProperty("manifestPath", out var p) ? p.GetString()! : "plugin.json";
+        var extension = c.TryGetProperty("extensionPath", out var e) ? e.GetString() : "extension.json";
+        await PackageBuilder.WriteDescriptorAsync(directory.Path, mode, manifest, extension);
+        var written = await File.ReadAllBytesAsync(Path.Combine(directory.Path, PackageDescriptor.FileName));
+        Assert.Equal(c.GetProperty("descriptor").GetString(), new UTF8Encoding(false, true).GetString(written));
+    }
+
+    [Theory]
+    [MemberData(nameof(RefusedDescriptors))]
+    public async Task Package_descriptor_is_refused(int index)
+    {
+        var c = Vectors("package-descriptors.json").GetProperty("refused")[index];
+        using var directory = new ScratchDirectory();
+        WriteFiles(directory.Path, c.GetProperty("files"));
+        await Assert.ThrowsAnyAsync<Exception>(() => PackageBuilder.WriteDescriptorAsync(directory.Path));
+        Assert.False(File.Exists(Path.Combine(directory.Path, PackageDescriptor.FileName)));
+    }
+
+    private static void WriteFiles(string root, JsonElement files)
+    {
+        foreach (var file in files.EnumerateObject())
+        {
+            var path = Path.Combine([root, .. file.Name.Split('/')]);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, new UTF8Encoding(false).GetBytes(file.Value.GetString()!));
+        }
+    }
+
+    private sealed class ScratchDirectory : IDisposable
+    {
+        public string Path { get; } = Directory.CreateDirectory(
+            System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pluginkit-vectors", Guid.NewGuid().ToString("N"))).FullName;
+
+        public void Dispose() => Directory.Delete(Path, recursive: true);
     }
 }
