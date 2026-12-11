@@ -39,5 +39,6 @@ waits until a Node host exists.
 
 - The `@subzerodevelopment` npm scope must exist and belong to the owner.
 - An npm trusted publisher for the package, naming this repository and its release workflow, set up by the
-  owner. No npm token is stored.
+  owner. No npm token is stored. The owner published 0.1.0 by hand to create the package, since a trusted
+  publisher is configured on an existing package.
 - The licence, shared with the .NET packages: MIT.

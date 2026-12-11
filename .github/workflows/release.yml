@@ -1,11 +1,18 @@
 name: release
 
-# Publishes the packages to NuGet.org when a version tag is pushed, e.g. v0.1.0.
+# Publishes the packages to NuGet.org and the Node package to npm when a version tag is pushed, e.g. v0.2.0.
+# Both carry the tag's version.
 #
 # Publishing uses NuGet.org trusted publishing: no long-lived API key is stored. The job exchanges its
 # GitHub OIDC token for a short-lived key that NuGet.org issues only to this repository and this workflow
 # file, as named in a trusted publishing policy the package owner creates on NuGet.org. The NUGET_USER
 # repository variable holds that owner's NuGet.org profile name (not an email address).
+#
+# npm uses trusted publishing too: an npm trusted publisher on @subzerodevelopment/plugin-kit names this
+# repository and release.yml, and npm accepts the job's OIDC token in place of a token. npm adds a
+# provenance statement on its own when the repository is public; it generates none for a private one.
+#
+# A failed run can be re-run: NuGet skips versions it already has, and npm publishes after NuGet.
 
 on:
   push:
@@ -34,10 +41,15 @@ jobs:
       - name: Read the version from the tag
         id: version
         run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Give the Node package the tag's version
+        run: npm --prefix node version "${{ steps.version.outputs.value }}" --no-git-tag-version --allow-same-version
       - run: dotnet build SubZeroDev.PluginKit.slnx -c Release -p:Version=${{ steps.version.outputs.value }}
       - run: dotnet test SubZeroDev.PluginKit.slnx -c Release --no-build
       - run: dotnet pack SubZeroDev.PluginKit.slnx -c Release --no-build -p:Version=${{ steps.version.outputs.value }} -o artifacts/packages
       - run: dotnet run --project samples/SampleHost -c Release -p:PluginKitVersion=${{ steps.version.outputs.value }}
+      - name: Pack the Node package
+        working-directory: node
+        run: npm pack --pack-destination ../artifacts/packages
       - uses: actions/upload-artifact@v4
         with:
           name: packages-${{ steps.version.outputs.value }}
@@ -57,3 +69,16 @@ jobs:
           user: ${{ vars.NUGET_USER }}
       - name: Push to NuGet.org
         run: dotnet nuget push "artifacts/packages/*.nupkg" --api-key "${{ steps.nuget.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: Use an npm that supports trusted publishing (11.5.1 or later)
+        run: |
+          if ! node -e "const [a,b,c]=process.argv[1].split('.').map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm --version)"; then
+            npm install -g npm@^11.5.1
+          fi
+          npm --version
+      # npm refuses a pre-release without a dist-tag, so a tag such as v1.0.0-rc.1 goes to "next", not "latest".
+      - name: Publish to npm
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          case "$VERSION" in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac
+          npm publish "artifacts/packages/subzerodevelopment-plugin-kit-$VERSION.tgz" --access public --tag "$dist_tag"

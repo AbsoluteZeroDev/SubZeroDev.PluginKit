@@ -38,10 +38,9 @@ Acceptance:
 Out of scope: publishing to npm.
 
 ## S5 — npm release job
-Status: todo
+Status: done
 Depends on: S4
-Blocked by: the owner's confirmation that the `@subzerodevelopment` npm scope exists and belongs to them, and that an npm trusted publisher names this repository and its release workflow. No npm token is stored.
 Acceptance:
 - S5.1 A tag `v*.*.*` releases the Node package alongside the .NET packages, at the same version.
-- S5.2 CI publishes through npm trusted publishing, with provenance.
+- S5.2 CI publishes through npm trusted publishing, with provenance once the repository is public.
 Out of scope: a Node host surface.
