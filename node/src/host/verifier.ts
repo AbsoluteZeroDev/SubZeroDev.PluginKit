@@ -10,6 +10,7 @@ import type { PluginManifest } from '../model.js';
 import { PackageBuilder, PackageModes, type PackageDescriptor, type PackageFile } from '../package.js';
 import { validateContract, type ContractSchemaName } from '../schemas/index.js';
 import { isInside, isReallyInside, linkCount, openNoLink } from './files.js';
+import type { ExtensionDescriptor } from './model.js';
 
 /** Verification outcomes, in the order the profile checks them. */
 export const PackageOutcomes = Object.freeze({
@@ -47,19 +48,7 @@ export interface PackagePolicy {
   readonly signatureVerifier?: PackageSignatureVerifier;
 }
 
-/** The extension descriptor's members a host reads. The schema allows more. */
-export interface ExtensionDescriptor {
-  readonly schemaVersion?: string;
-  readonly pluginId: string;
-  readonly pluginVersion: string;
-  readonly requires: { readonly hostId: string; readonly hostApi: string; readonly pluginContractProfile: string };
-  readonly dependencies?: readonly { readonly id: string; readonly range: string; readonly optional?: boolean }[];
-  readonly contributions?: readonly {
-    readonly id: string; readonly point: string; readonly pointApi: string; readonly kind: string;
-    readonly command?: string; readonly data?: string; readonly dependsOn?: readonly string[];
-  }[];
-  readonly metadata?: JsonValue;
-}
+export type { ExtensionDescriptor } from './model.js';
 
 export interface PackageVerification {
   readonly outcome: string;

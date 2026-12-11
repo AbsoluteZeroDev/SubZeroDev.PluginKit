@@ -1,0 +1,492 @@
+{
+  "description": "GrantPolicy and CapabilityNames, run by the .NET and Node hosts alike. Each case builds manifest from the base with the case's capabilities and secrets, and evaluates it against grants (keyed by plugin ID) in the case's mode (default release) with contentDigest as the package digest. An allowed case lists what was granted; a missing list is empty.",
+  "manifest": {
+    "schemaVersion": "1.0.0",
+    "id": "sample.plugin",
+    "name": "Sample",
+    "version": "1.0.0",
+    "description": "A plugin a policy decides on.",
+    "license": "MIT",
+    "commands": []
+  },
+  "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "cases": [
+    {
+      "id": "no-grant",
+      "description": "A plugin without a grant is denied, whatever it asks for.",
+      "mode": "release",
+      "grants": {
+        "other": {}
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "policy-denied: sample.plugin has no grant"
+      }
+    },
+    {
+      "id": "no-grant-before-development",
+      "description": "No grant is reported before a development package is.",
+      "mode": "development",
+      "grants": {},
+      "expected": {
+        "allowed": false,
+        "reason": "policy-denied: sample.plugin has no grant"
+      }
+    },
+    {
+      "id": "development-refused",
+      "description": "A development package needs allowDevelopment.",
+      "mode": "development",
+      "grants": {
+        "sample.plugin": {}
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "policy-denied: development packages are not allowed for this plugin"
+      }
+    },
+    {
+      "id": "development-before-digest",
+      "description": "A development refusal is reported before a digest mismatch.",
+      "mode": "development",
+      "grants": {
+        "sample.plugin": {
+          "contentDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "policy-denied: development packages are not allowed for this plugin"
+      }
+    },
+    {
+      "id": "development-allowed",
+      "description": "With allowDevelopment a development package is allowed.",
+      "mode": "development",
+      "grants": {
+        "sample.plugin": {
+          "allowDevelopment": true
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "id": "digest-mismatch",
+      "description": "A pinned digest allows only that package.",
+      "grants": {
+        "sample.plugin": {
+          "contentDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "policy-denied: content digest is not the one granted"
+      }
+    },
+    {
+      "id": "digest-before-capability",
+      "description": "A digest mismatch is reported before an ungranted capability.",
+      "capabilities": {
+        "processExecution": true
+      },
+      "grants": {
+        "sample.plugin": {
+          "contentDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "policy-denied: content digest is not the one granted"
+      }
+    },
+    {
+      "id": "digest-match",
+      "description": "The pinned digest allows the package.",
+      "grants": {
+        "sample.plugin": {
+          "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "id": "network-not-granted",
+      "description": "Network is a capability even when it is not required.",
+      "capabilities": {
+        "network": {
+          "required": false
+        }
+      },
+      "grants": {
+        "sample.plugin": {}
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "capability-not-granted: network"
+      }
+    },
+    {
+      "id": "first-capability-in-order",
+      "description": "The first ungranted capability in ordinal order is the one reported.",
+      "capabilities": {
+        "processExecution": true,
+        "network": {
+          "required": true
+        },
+        "dockerAccess": true
+      },
+      "grants": {
+        "sample.plugin": {}
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "capability-not-granted: docker-access"
+      }
+    },
+    {
+      "id": "elevated-never-granted",
+      "description": "elevated-privileges is never granted, whatever else is.",
+      "capabilities": {
+        "elevatedPrivileges": true
+      },
+      "grants": {
+        "sample.plugin": {
+          "network": true,
+          "processExecution": true,
+          "dockerAccess": true,
+          "devices": [
+            "gpu"
+          ],
+          "filesystemRead": [
+            "config",
+            "workspace"
+          ],
+          "filesystemWrite": [
+            "output",
+            "cache",
+            "workspace"
+          ],
+          "secrets": [
+            "token"
+          ],
+          "allowDevelopment": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "capability-not-granted: elevated-privileges"
+      }
+    },
+    {
+      "id": "default-filesystem-scopes",
+      "description": "config is readable and output and cache writable by default.",
+      "capabilities": {
+        "filesystem": {
+          "read": [
+            "config"
+          ],
+          "write": [
+            "cache",
+            "output"
+          ]
+        }
+      },
+      "grants": {
+        "sample.plugin": {}
+      },
+      "expected": {
+        "allowed": true,
+        "grantedCapabilities": [
+          "filesystem.read:config",
+          "filesystem.write:cache",
+          "filesystem.write:output"
+        ]
+      }
+    },
+    {
+      "id": "workspace-read-not-granted",
+      "description": "Workspace reads need a grant.",
+      "capabilities": {
+        "filesystem": {
+          "read": [
+            "workspace"
+          ]
+        }
+      },
+      "grants": {
+        "sample.plugin": {}
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "capability-not-granted: filesystem.read:workspace"
+      }
+    },
+    {
+      "id": "default-scopes-replaced",
+      "description": "A grant that names scopes replaces the defaults.",
+      "capabilities": {
+        "filesystem": {
+          "write": [
+            "output"
+          ]
+        }
+      },
+      "grants": {
+        "sample.plugin": {
+          "filesystemWrite": [
+            "cache"
+          ]
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "capability-not-granted: filesystem.write:output"
+      }
+    },
+    {
+      "id": "device-granted",
+      "description": "A device is granted by name.",
+      "capabilities": {
+        "devices": [
+          "gpu",
+          "camera"
+        ]
+      },
+      "grants": {
+        "sample.plugin": {
+          "devices": [
+            "camera",
+            "gpu"
+          ]
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "grantedCapabilities": [
+          "device:camera",
+          "device:gpu"
+        ]
+      }
+    },
+    {
+      "id": "device-not-granted",
+      "description": "A device not named in the grant is denied.",
+      "capabilities": {
+        "devices": [
+          "gpu"
+        ]
+      },
+      "grants": {
+        "sample.plugin": {
+          "devices": [
+            "camera"
+          ]
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "capability-not-granted: device:gpu"
+      }
+    },
+    {
+      "id": "capability-before-secret",
+      "description": "An ungranted capability is reported before an ungranted secret.",
+      "capabilities": {
+        "network": {
+          "required": true
+        }
+      },
+      "secrets": [
+        {
+          "id": "token",
+          "required": true,
+          "environmentVariable": "TOKEN"
+        }
+      ],
+      "grants": {
+        "sample.plugin": {}
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "capability-not-granted: network"
+      }
+    },
+    {
+      "id": "first-required-secret",
+      "description": "The first required secret not granted, in manifest order, is reported.",
+      "secrets": [
+        {
+          "id": "zeta",
+          "required": true,
+          "environmentVariable": "ZETA"
+        },
+        {
+          "id": "alpha",
+          "required": true,
+          "environmentVariable": "ALPHA"
+        }
+      ],
+      "grants": {
+        "sample.plugin": {}
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "secret-not-granted: zeta"
+      }
+    },
+    {
+      "id": "optional-secret-not-granted",
+      "description": "An optional secret may go ungranted; it is not passed.",
+      "secrets": [
+        {
+          "id": "token",
+          "required": false,
+          "environmentVariable": "TOKEN"
+        }
+      ],
+      "grants": {
+        "sample.plugin": {}
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "id": "everything-granted",
+      "description": "An allowed plugin gets what it asked for: capabilities and granted secrets, sorted.",
+      "capabilities": {
+        "network": {
+          "required": true,
+          "destinations": [
+            "https://example.com"
+          ]
+        },
+        "processExecution": true,
+        "filesystem": {
+          "read": [
+            "config"
+          ]
+        }
+      },
+      "secrets": [
+        {
+          "id": "zeta",
+          "required": true,
+          "environmentVariable": "ZETA"
+        },
+        {
+          "id": "alpha",
+          "required": false,
+          "environmentVariable": "ALPHA"
+        },
+        {
+          "id": "omitted",
+          "required": false,
+          "environmentVariable": "OMITTED"
+        }
+      ],
+      "grants": {
+        "sample.plugin": {
+          "network": true,
+          "processExecution": true,
+          "secrets": [
+            "alpha",
+            "zeta",
+            "unused"
+          ]
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "grantedCapabilities": [
+          "filesystem.read:config",
+          "network",
+          "process-execution"
+        ],
+        "grantedSecrets": [
+          "alpha",
+          "zeta"
+        ]
+      }
+    }
+  ],
+  "capabilityNames": [
+    {
+      "capabilities": {},
+      "names": []
+    },
+    {
+      "capabilities": {
+        "network": {
+          "required": false
+        }
+      },
+      "names": [
+        "network"
+      ]
+    },
+    {
+      "capabilities": {
+        "processExecution": false,
+        "dockerAccess": false,
+        "elevatedPrivileges": false,
+        "devices": []
+      },
+      "names": []
+    },
+    {
+      "capabilities": {
+        "elevatedPrivileges": true,
+        "dockerAccess": true,
+        "processExecution": true,
+        "network": {
+          "required": true
+        },
+        "devices": [
+          "b",
+          "a"
+        ],
+        "filesystem": {
+          "read": [
+            "workspace",
+            "config"
+          ],
+          "write": [
+            "output"
+          ]
+        }
+      },
+      "names": [
+        "device:a",
+        "device:b",
+        "docker-access",
+        "elevated-privileges",
+        "filesystem.read:config",
+        "filesystem.read:workspace",
+        "filesystem.write:output",
+        "network",
+        "process-execution"
+      ]
+    },
+    {
+      "capabilities": {
+        "filesystem": {
+          "read": [
+            "config"
+          ],
+          "write": [
+            "config"
+          ]
+        }
+      },
+      "names": [
+        "filesystem.read:config",
+        "filesystem.write:config"
+      ]
+    }
+  ]
+}

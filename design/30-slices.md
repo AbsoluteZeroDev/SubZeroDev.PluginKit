@@ -116,7 +116,7 @@ Acceptance:
 Out of scope: signature verification beyond the hook (as in .NET, a release package without a verifier fails closed).
 
 ## S11 — Resolution and policy
-Status: todo
+Status: done
 Delivers: as a Node host, I resolve and authorize plugins with the same answers as the .NET host.
 Touches: `host/resolver`, `host/policy`
 Depends on: none
