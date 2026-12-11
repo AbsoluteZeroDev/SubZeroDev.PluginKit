@@ -1,8 +1,8 @@
 // The Node twin of SubZeroDev.PluginKit.FixturePlugin: the same commands, built with @subzerodevelopment/plugin-kit.
-// A package path may not contain "@", so a plugin ships the kit under an npm alias:
-//   npm install subzerodev-plugin-kit@npm:@subzerodevelopment/plugin-kit
+// It ships the kit where npm installs it, node_modules/@subzerodevelopment/plugin-kit: package descriptor schema
+// 1.1.0 admits "@" in a package path.
 import { setTimeout as delay } from 'node:timers/promises';
-import { CommandResult, PluginApp } from 'subzerodev-plugin-kit';
+import { CommandResult, PluginApp } from '@subzerodevelopment/plugin-kit';
 
 const app = PluginApp.fromManifestFile()
   .command('echo', (context) => CommandResult.success('Echoed the input.', context.input))

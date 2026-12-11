@@ -9,8 +9,8 @@ name: release
 # repository variable holds that owner's NuGet.org profile name (not an email address).
 #
 # npm uses trusted publishing too: an npm trusted publisher on @subzerodevelopment/plugin-kit names this
-# repository and release.yml, and npm accepts the job's OIDC token in place of a token. npm adds a
-# provenance statement on its own when the repository is public; it generates none for a private one.
+# repository and release.yml, and npm accepts the job's OIDC token in place of a token. The repository is
+# public, so npm adds a provenance statement on its own.
 #
 # Before the NuGet push the job checks that npm will take the release: the version is new on npm, and npm
 # accepts the run as the package's trusted publisher. A failed run can be re-run: NuGet skips versions it

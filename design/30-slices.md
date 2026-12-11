@@ -42,7 +42,7 @@ Status: done
 Depends on: S4
 Acceptance:
 - S5.1 A tag `v*.*.*` releases the Node package alongside the .NET packages, at the same version.
-- S5.2 CI publishes through npm trusted publishing, with provenance once the repository is public.
+- S5.2 CI publishes through npm trusted publishing, with provenance (automatic since the repository went public).
 Out of scope: a Node host surface.
 
 ## S6 — Release guards
@@ -54,3 +54,16 @@ Acceptance:
 - S6.2 The release job fails before the NuGet push when the version is already on npm or npm does not accept
   the run as the package's trusted publisher.
 Out of scope: checking that the trusted publisher allows `npm publish` rather than only `npm stage publish`.
+
+## S7 — `@` in package paths
+Status: done
+Depends on: S6
+Acceptance:
+- S7.0 The contract submodule pins PluginContract's package descriptor schema 1.1.0 (its ADR-006).
+- S7.1 Both package builders write descriptor schema 1.1.0 when a path holds `@`, and 1.0.0 otherwise, byte for
+  byte on a shared vector.
+- S7.2 The .NET verifier passes the contract's package corpus, including P17 (a scoped path, verified) and P18
+  (the same under 1.0.0, `schema-invalid`).
+- S7.3 The Node fixture ships the kit at `node_modules/@subzerodevelopment/plugin-kit`, with no alias, and the
+  lifecycle tests pass against it.
+Out of scope: a Node host surface.

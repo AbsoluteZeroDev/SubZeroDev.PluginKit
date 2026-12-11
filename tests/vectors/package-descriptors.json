@@ -28,6 +28,18 @@
         "a+b.txt": "System.Text.Json writes + as \\u002B"
       },
       "descriptor": "{\n  \"schemaVersion\": \"1.0.0\",\n  \"pluginId\": \"vector.dev-tools\",\n  \"pluginVersion\": \"2.0.0-rc.1\\u002Bbuild.5\",\n  \"mode\": \"development\",\n  \"manifest\": \"manifests/plugin.json\",\n  \"files\": [\n    {\n      \"path\": \"a\\u002Bb.txt\",\n      \"size\": 35,\n      \"sha256\": \"4f1d40e16c5884a81c95ec7bfd12487a3e2d0635530e4e16d8f56f921122b7f8\"\n    },\n    {\n      \"path\": \"manifests/plugin.json\",\n      \"size\": 189,\n      \"sha256\": \"d0150f105f7229a1074c9d6837afa7b8d1227056a2dd56aed7077ab23aca2b38\"\n    }\n  ]\n}\n"
+    },
+    {
+      "name": "a scoped npm path: schema 1.1.0, the first to admit @",
+      "files": {
+        "plugin.json": "{\n  \"schemaVersion\": \"1.0.0\",\n  \"id\": \"vector.scoped\",\n  \"name\": \"Vector\",\n  \"version\": \"2.0.0\",\n  \"description\": \"A shared vector.\",\n  \"license\": \"MIT\",\n  \"commands\": []\n}\n",
+        "main.mjs": "import { kit } from '@scope/kit';\n",
+        "node_modules/@scope/kit/package.json": "{ \"name\": \"@scope/kit\" }\n",
+        "node_modules/@scope/kit/index.js": "export const kit = 'kit@1';\n",
+        "node_modules/plain/index.js": ""
+      },
+      "extensionPath": null,
+      "descriptor": "{\n  \"schemaVersion\": \"1.1.0\",\n  \"pluginId\": \"vector.scoped\",\n  \"pluginVersion\": \"2.0.0\",\n  \"mode\": \"release\",\n  \"manifest\": \"plugin.json\",\n  \"files\": [\n    {\n      \"path\": \"main.mjs\",\n      \"size\": 34,\n      \"sha256\": \"aa3e23a3a32f0f9b7c53c8a3cc7a8d36e26501235ad4cca39cecbe4e165454de\"\n    },\n    {\n      \"path\": \"node_modules/@scope/kit/index.js\",\n      \"size\": 28,\n      \"sha256\": \"e63adbaa7be1b8b4b9deefa60a5ba1d89e75c85aad385343d9b1fc92915d0b59\"\n    },\n    {\n      \"path\": \"node_modules/@scope/kit/package.json\",\n      \"size\": 25,\n      \"sha256\": \"66a27b229ce12d32f290935331c25ff116f7adc185fa3fc902a08cd18c04f39a\"\n    },\n    {\n      \"path\": \"node_modules/plain/index.js\",\n      \"size\": 0,\n      \"sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"\n    },\n    {\n      \"path\": \"plugin.json\",\n      \"size\": 173,\n      \"sha256\": \"970063325837053cb46741711b4c53b3b13880db28b4a01df2fbabedbed5977c\"\n    }\n  ]\n}\n"
     }
   ],
   "refused": [
