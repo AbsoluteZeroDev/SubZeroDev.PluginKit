@@ -1,6 +1,6 @@
-// The Node twin of SubZeroDev.PluginKit.FixturePlugin: the same commands, built with @subzerodev/plugin-kit.
+// The Node twin of SubZeroDev.PluginKit.FixturePlugin: the same commands, built with @subzerodevelopment/plugin-kit.
 // A package path may not contain "@", so a plugin ships the kit under an npm alias:
-//   npm install subzerodev-plugin-kit@npm:@subzerodev/plugin-kit
+//   npm install subzerodev-plugin-kit@npm:@subzerodevelopment/plugin-kit
 import { setTimeout as delay } from 'node:timers/promises';
 import { CommandResult, PluginApp } from 'subzerodev-plugin-kit';
 

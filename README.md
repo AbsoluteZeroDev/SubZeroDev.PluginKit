@@ -66,12 +66,12 @@ keeps stdout machine-only, logs JSON lines to stderr, and maps results to the co
 
 ## Node
 
-`node/` holds `@subzerodev/plugin-kit`, the Node counterpart for plugin authors. ESM, TypeScript
+`node/` holds `@subzerodevelopment/plugin-kit`, the Node counterpart for plugin authors. ESM, TypeScript
 declarations, Node 22 or later, one runtime dependency (Ajv). It is not on npm yet; the plan is in
 [design/10-design.md](design/10-design.md), and the build order in [design/30-slices.md](design/30-slices.md).
 
 ```js
-import { PluginVersion, VersionRange, parseStrictJson, canonicalSha256Hex, validateContract } from '@subzerodev/plugin-kit';
+import { PluginVersion, VersionRange, parseStrictJson, canonicalSha256Hex, validateContract } from '@subzerodevelopment/plugin-kit';
 
 VersionRange.parse('>=1.0.0 <2.0.0').isSatisfiedBy(PluginVersion.parse('1.4.2')); // true
 const manifest = parseStrictJson(bytes); // duplicate member names refused
@@ -84,7 +84,7 @@ A plugin is a manifest and a handler per command. `PluginApp` supplies the requi
 mode, JSON-line logs on stderr, and the contract's exit codes, 130 on SIGINT or SIGTERM:
 
 ```js
-import { CommandResult, PluginApp } from '@subzerodev/plugin-kit';
+import { CommandResult, PluginApp } from '@subzerodevelopment/plugin-kit';
 
 const app = PluginApp.fromManifestFile() // plugin.json beside the entry script
   .command('report', async (context) => {
@@ -104,7 +104,7 @@ the output directory and are replaced atomically; the envelope records each one'
 as the .NET builder:
 
 ```js
-import { PackageBuilder, PackageModes } from '@subzerodev/plugin-kit';
+import { PackageBuilder, PackageModes } from '@subzerodevelopment/plugin-kit';
 
 await PackageBuilder.writeDescriptor('dist/my-plugin', { mode: PackageModes.development });
 ```
@@ -112,11 +112,11 @@ await PackageBuilder.writeDescriptor('dist/my-plugin', { mode: PackageModes.deve
 The shared vectors in `tests/vectors/` run against both implementations, so they agree byte for byte.
 
 A package path may hold only letters, digits and `. _ + -`, so a plugin cannot ship
-`node_modules/@subzerodev/plugin-kit`. Once the kit is on npm, install it under an alias and import it by
+`node_modules/@subzerodevelopment/plugin-kit`. Once the kit is on npm, install it under an alias and import it by
 that name, or bundle the plugin into one script:
 
 ```powershell
-npm install subzerodev-plugin-kit@npm:@subzerodev/plugin-kit
+npm install subzerodev-plugin-kit@npm:@subzerodevelopment/plugin-kit
 ```
 
 `tests/SubZeroDev.PluginKit.NodeFixturePlugin` is a plugin laid out that way. The .NET `PluginHost` runs

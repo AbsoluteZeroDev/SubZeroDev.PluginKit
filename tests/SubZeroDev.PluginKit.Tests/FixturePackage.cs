@@ -154,7 +154,7 @@ internal sealed class FixturePackage : IDisposable
     /// schemas, data and extension it shares with the .NET fixture, and a <c>node_modules</c> holding
     /// the built kit and its runtime dependencies, copied from <c>node/</c> without touching the network.
     /// The kit goes under its npm alias, <c>subzerodev-plugin-kit</c>: a package path may not contain
-    /// <c>@</c>, so <c>node_modules/@subzerodev/plugin-kit</c> cannot be shipped.
+    /// <c>@</c>, so <c>node_modules/@subzerodevelopment/plugin-kit</c> cannot be shipped.
     /// </summary>
     private static void AssembleNodeFixture(string target)
     {
