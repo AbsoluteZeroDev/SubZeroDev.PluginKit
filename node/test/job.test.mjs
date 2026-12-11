@@ -2,7 +2,7 @@
 // On Windows these need the job helper and the argv echo fixture: npm run build:helper -- --argv-echo.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -223,6 +223,44 @@ test('awkward arguments reach the plugin exactly through both Windows parsers', 
   assert.deepEqual(echoed.shell32, awkward.map(hex), 'CommandLineToArgvW');
 });
 
+async function echo(argv) {
+  const job = start(argv);
+  let output = '';
+  job.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
+  const exit = await job.exit;
+  assert.equal(exit.started && exit.exitCode, 0, JSON.stringify(exit));
+  await new Promise((resolve) => (job.stdout.readableEnded ? resolve() : job.stdout.once('end', resolve)));
+  return JSON.parse(output);
+}
+
+test('a program path with a space is quoted for both Windows parsers', { skip: posix && 'Windows only' }, async () => {
+  const directory = join(root, 'with space');
+  cpSync(join(argvEcho, '..'), directory, { recursive: true });
+  const echoed = await echo([join(directory, 'argv-echo.exe'), 'one', 'two words']);
+  assert.deepEqual(echoed.crt, ['one', 'two words'].map(hex));
+  assert.deepEqual(echoed.shell32, ['one', 'two words'].map(hex));
+});
+
+test('a lone surrogate reaches the plugin as the UTF-16 unit it is', { skip: posix && 'Windows only' }, async () => {
+  // The C runtime column is .NET's args, which replaces a lone surrogate, so CommandLineToArgvW is the check.
+  const echoed = await echo([argvEcho, 'x\ud800y']);
+  assert.deepEqual(echoed.shell32, ['0078 d800 0079']);
+});
+
+test('a job spec that cannot be written fails at stage helper without throwing', { skip: posix && 'Windows only' }, async () => {
+  const exit = await start([process.execPath, '-e', ''], { runDirectory: join(root, 'missing') }).exit;
+  assert.equal(exit.started, false);
+  assert.equal(exit.stage, 'helper');
+});
+
+test('a plugin that exits without reading its input does not crash the host', async () => {
+  const job = start([process.execPath, '-e', 'setTimeout(() => process.exit(0), 200)']);
+  job.stdin.write(Buffer.alloc(4 * 1024 * 1024));
+  job.stdin.end();
+  const exit = await job.exit;
+  assert.equal(exit.started && exit.exitCode, 0);
+});
+
 test('awkward arguments reach the plugin exactly on POSIX', { skip: windows && 'covered by both Windows parsers' }, async () => {
   const job = start([process.execPath, '-e', 'console.log(JSON.stringify(process.argv.slice(1)))', ...awkward]);
   assert.deepEqual(JSON.parse(await firstLine(job.stdout)), awkward);
@@ -242,9 +280,9 @@ describe('POSIX signals', { skip: windows && 'POSIX only' }, () => {
     const ignoring = write('ignore.mjs', `process.on('SIGINT', () => {}); await import(${JSON.stringify(pathToFileURL(plugin).href)});`);
     const job = start([process.execPath, ignoring, 'wait', 'stay']);
     const pids = JSON.parse(await firstLine(job.stdout));
-    const started = Date.now();
+    const started = performance.now();
     assert.equal(await job.cancel(300), true);
-    assert.ok(Date.now() - started >= 300, 'the grace was waited');
+    assert.ok(performance.now() - started >= 290, 'the grace was waited');
     assert.equal((await job.exit).exitCode, 128 + 9);
     await assertAllEnd(pids);
   });

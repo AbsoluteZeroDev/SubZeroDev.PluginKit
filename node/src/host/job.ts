@@ -78,10 +78,15 @@ function startWindows(options: JobOptions): Job {
 
   const specPath = join(options.runDirectory, jobSpecName);
   const statusPath = join(options.runDirectory, jobStatusName);
-  rmSync(statusPath, { force: true });
-  writeFileSync(specPath, JSON.stringify({
-    specVersion: 1, hostPid: process.pid, argv: options.argv, cwd: options.cwd, status: statusPath,
-  }));
+  try {
+    rmSync(statusPath, { force: true });
+    writeFileSync(specPath, JSON.stringify({
+      specVersion: 1, hostPid: process.pid, argv: options.argv, cwd: options.cwd, status: statusPath,
+    }));
+  } catch (error) {
+    const { errno, code, message } = error as NodeJS.ErrnoException;
+    return failed('helper', Math.abs(errno ?? 0), `the job spec could not be written: ${code ?? message}`);
+  }
 
   const child = spawn(helper, [specPath], {
     cwd: options.runDirectory, env: { ...options.env }, stdio: 'pipe', windowsHide: true,
@@ -137,6 +142,9 @@ function startPosix(options: JobOptions): Job {
 }
 
 function job(child: ChildProcess, exit: Promise<JobExit>, interrupt: () => boolean, kill: () => void): Job {
+  // A plugin that exits without reading its input breaks the pipe (EPIPE, or EOF on Windows); that is the
+  // plugin's exit to report, not an error to crash the host with.
+  for (const stream of [child.stdin, child.stdout, child.stderr]) stream?.on('error', () => undefined);
   let exited = false;
   void exit.then(() => {
     exited = true;
