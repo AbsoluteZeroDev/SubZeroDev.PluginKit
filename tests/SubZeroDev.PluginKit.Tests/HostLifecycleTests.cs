@@ -10,7 +10,7 @@ namespace SubZeroDev.PluginKit.Tests;
 public sealed class DotNetHostLifecycleTests() : HostLifecycleTests(FixtureRuntime.DotNet);
 
 /// <summary>
-/// The same lifecycle against the fixture plugin built with the Node kit, <c>@subzerodev/plugin-kit</c>,
+/// The same lifecycle against the fixture plugin built with the Node kit, <c>@subzerodevelopment/plugin-kit</c>,
 /// run by Node under runtime type <c>node</c>: the path a real host takes with a Node plugin.
 /// </summary>
 public sealed class NodeHostLifecycleTests() : HostLifecycleTests(FixtureRuntime.Node);

@@ -21,4 +21,4 @@ Every change passes, on Windows and Linux (`.github/workflows/ci.yml`):
 | Package | Language | Released by |
 | --- | --- | --- |
 | `SubZeroDev.PluginKit.Abstractions`, `.Hosting`, `.Authoring` | .NET | `.github/workflows/release.yml` on a `v*.*.*` tag, NuGet trusted publishing |
-| `@subzerodev/plugin-kit` | Node | not released yet (S5) |
+| `@subzerodevelopment/plugin-kit` | Node | not released yet (S5) |

@@ -1,4 +1,4 @@
-# Slices — `@subzerodev/plugin-kit` for Node
+# Slices — `@subzerodevelopment/plugin-kit` for Node
 
 The Node package's build order. Scope, shape and conformance are in [10-design.md](10-design.md). S1 to S4
 were N1 to N4 in the original plan; N4's release job is S5 here, so the fixture and cross-language tests,
@@ -40,7 +40,7 @@ Out of scope: publishing to npm.
 ## S5 — npm release job
 Status: todo
 Depends on: S4
-Blocked by: the owner's confirmation that the `@subzerodev` npm scope exists and belongs to them, and that an npm trusted publisher names this repository and its release workflow. No npm token is stored.
+Blocked by: the owner's confirmation that the `@subzerodevelopment` npm scope exists and belongs to them, and that an npm trusted publisher names this repository and its release workflow. No npm token is stored.
 Acceptance:
 - S5.1 A tag `v*.*.*` releases the Node package alongside the .NET packages, at the same version.
 - S5.2 CI publishes through npm trusted publishing, with provenance.

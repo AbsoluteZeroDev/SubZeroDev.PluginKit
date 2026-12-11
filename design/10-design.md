@@ -1,4 +1,4 @@
-# Design — `@subzerodev/plugin-kit` for Node
+# Design — `@subzerodevelopment/plugin-kit` for Node
 
 The .NET packages ship first; this package follows them and must agree with them byte for byte wherever
 the contract fixes bytes. The build order is in [30-slices.md](30-slices.md).
@@ -37,7 +37,7 @@ waits until a Node host exists.
 
 ## Owner decisions before the npm release
 
-- The `@subzerodev` npm scope must exist and belong to the owner.
+- The `@subzerodevelopment` npm scope must exist and belong to the owner.
 - An npm trusted publisher for the package, naming this repository and its release workflow, set up by the
   owner. No npm token is stored.
 - The licence, shared with the .NET packages: MIT.
