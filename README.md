@@ -71,7 +71,7 @@ keeps stdout machine-only, logs JSON lines to stderr, and maps results to the co
 
 ## Node
 
-`node/` holds `@subzerodevelopment/plugin-kit`, the Node counterpart for plugin authors. ESM, TypeScript
+`node/` holds `@subzerodevelopment/plugin-kit`, the Node counterpart for plugin authors and hosts. ESM, TypeScript
 declarations, Node 22 or later, one runtime dependency (Ajv). It is on npm, released by the same tag as the
 .NET packages; the design is in [design/10-design.md](design/10-design.md).
 
@@ -129,6 +129,66 @@ earlier knows only 1.0.0 and refuses a 1.1.0 package as `schema-invalid`.
 `tests/SubZeroDev.PluginKit.NodeFixturePlugin` is a plugin laid out that way. The .NET `PluginHost` runs
 the same lifecycle tests against it as against the .NET fixture, on Windows and Linux.
 
+### Hosting from Node
+
+The `./host` subpath holds the Node `PluginHost`. It has the same lifecycle, store, lock, policy and process
+boundary as the .NET host, and both can share one store. The package root imports none of it.
+
+```js
+import { GrantPolicy, PluginHost, PluginStore } from '@subzerodevelopment/plugin-kit/host';
+
+await using host = new PluginHost({
+  host: { hostId: 'sample', hostApi: '1.0.0', points: [{ id: 'sample.report', api: '1.0.0', kinds: ['command'] }] },
+  store: new PluginStore(storeRoot),
+  workRoot,
+  policy: new GrantPolicy(grants), // the default denies everything
+  runtimeExecutables: { node: process.execPath, dotnet: dotnetPath },
+});
+
+await host.install(packageDirectory);
+const inspection = await host.start();
+const result = await host.invoke('sample.report-tools', 'summary', input);
+```
+
+Each method takes an optional `AbortSignal`, and `invoke` also takes `timeoutMs`. Where the Node host
+differs from the .NET one, [design/20-contract.md](design/20-contract.md) records it.
+
+#### The job helper on Windows
+
+On Windows a plugin runs inside a kill-on-close Job Object, so a timeout, a cancel or a host exit ends the
+plugin and everything it started. Node cannot create a Job Object, so the package ships a small helper,
+`subzerodev-plugin-job.exe`, built with NativeAOT for x64 and arm64:
+
+```text
+node_modules/@subzerodevelopment/plugin-kit/dist/host/bin/win-x64/subzerodev-plugin-job.exe
+node_modules/@subzerodevelopment/plugin-kit/dist/host/bin/win-arm64/subzerodev-plugin-job.exe
+```
+
+Nothing is compiled or downloaded on install. On Linux and macOS no helper is used: the plugin runs in its
+own process group.
+
+The helper is not signed. Endpoint protection may block or quarantine it, and then every invocation ends as
+`StartFailed` with a message about the job helper. To allow it:
+
+- **Microsoft Defender:** add an exclusion for the helper's file, or for its folder.
+- **AppLocker or App Control (WDAC):** allow the helper by path, or by file hash. A hash rule must be
+  renewed with each kit version.
+- **Another product:** allow `subzerodev-plugin-job.exe` by path or by hash, as that product does.
+
+To run the helper from a folder your policy already allows, copy it there and pass that path to an invoker
+of your own. A host given an invoker does not pass its `runtimeExecutables` to it, so give the invoker
+the same map:
+
+```js
+import { ProcessPluginInvoker } from '@subzerodevelopment/plugin-kit/host';
+
+const invoker = new ProcessPluginInvoker({
+  runtimeExecutables: options.runtimeExecutables,
+  jobHelperPath: 'C:\\Program Files\\MyHost\\subzerodev-plugin-job.exe',
+});
+await using host = new PluginHost({ ...options, invoker });
+```
+
 ## Samples
 
 `samples/` holds a second host (`SampleHost`, a notes app) and a plugin for it (`SamplePlugin`, a word
@@ -152,6 +212,10 @@ dotnet test SubZeroDev.PluginKit.slnx
 ```
 
 Build the Node package before `dotnet test`: the lifecycle tests run the Node fixture plugin, which loads it.
+
+On Windows the Node host tests need the job helper: `npm --prefix node run build:helper` (add `-- --jit`
+where the MSVC linker is missing). `npm --prefix node run check:installed` packs the package, installs the
+tarball into an empty project and runs a plugin from there.
 
 The `contract` submodule pins the PluginContract commit whose schemas and conformance corpora the tests run.
 

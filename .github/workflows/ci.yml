@@ -75,3 +75,9 @@ jobs:
         if: runner.os == 'Windows'
       - run: npm test
       - run: npm run check:pack
+        if: runner.os != 'Windows'
+      - run: npm run check:pack -- --require-helpers
+        if: runner.os == 'Windows'
+      # The packed tarball, installed into an empty project, installs, starts and invokes both fixture plugins.
+      - run: npm run check:installed
+        if: matrix.node == 24

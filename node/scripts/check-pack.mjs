@@ -1,6 +1,9 @@
 // Checks what `npm pack` puts in the tarball: package.json, the licence, an optional README, the built
-// JavaScript with its type declarations and the Windows job helper for each architecture, and nothing else. Every export the package declares must be there.
-// Run it as `npm run check:pack`, which builds first (prepack) and tells the script where npm is.
+// JavaScript with its type declarations and the Windows job helper for each architecture, and nothing else.
+// Every export the package declares must be there.
+// Run it as `npm run check:pack`, which builds first (prepack) and tells the script where npm is. The release
+// runs `npm run check:pack -- --require-helpers`: without the helper for both Windows architectures, a host on
+// Windows could invoke nothing.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -38,11 +41,12 @@ const required = ['package.json', 'LICENSE', ...targets];
 for (const path of files) {
   if (path.startsWith('dist/') && path.endsWith('.js')) required.push(path.replace(/\.js$/, '.d.ts'));
 }
-// A helper built into dist/ must not be left out of the tarball.
+// A helper built into dist/ must not be left out of the tarball, and a release must hold both.
+const requireHelpers = process.argv.slice(2).includes('--require-helpers');
 const bin = new URL('../dist/host/bin/', import.meta.url);
 for (const arch of ['x64', 'arm64']) {
   const helper = `dist/host/bin/win-${arch}/subzerodev-plugin-job.exe`;
-  if (existsSync(new URL(`win-${arch}/subzerodev-plugin-job.exe`, bin))) required.push(helper);
+  if (requireHelpers || existsSync(new URL(`win-${arch}/subzerodev-plugin-job.exe`, bin))) required.push(helper);
 }
 for (const path of new Set(required)) {
   if (!files.has(path)) problems.push(`missing file ${path}`);

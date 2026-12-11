@@ -36,6 +36,7 @@
     "build:fixture": "node scripts/build-fixture.mjs",
     "test": "node --test test/*.test.mjs",
     "check:pack": "node scripts/check-pack.mjs",
+    "check:installed": "node scripts/check-installed.mjs",
     "prepack": "npm run build && node -e \"require('node:fs').copyFileSync('../LICENSE', 'LICENSE')\""
   },
   "dependencies": {
