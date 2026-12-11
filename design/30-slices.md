@@ -44,3 +44,13 @@ Acceptance:
 - S5.1 A tag `v*.*.*` releases the Node package alongside the .NET packages, at the same version.
 - S5.2 CI publishes through npm trusted publishing, with provenance once the repository is public.
 Out of scope: a Node host surface.
+
+## S6 — Release guards
+Status: done
+Depends on: S5
+Acceptance:
+- S6.1 CI fails when the npm tarball holds a file other than package.json, the licence, a README and the built
+  JavaScript with its declarations, or lacks a declared export.
+- S6.2 The release job fails before the NuGet push when the version is already on npm or npm does not accept
+  the run as the package's trusted publisher.
+Out of scope: checking that the trusted publisher allows `npm publish` rather than only `npm stage publish`.

@@ -7,6 +7,12 @@ Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldes
 ## Open
 <Questions still undecided. A *todo* noticed while building is a GitHub issue, not an entry here.>
 
+### 2026-12-11 — S6: the release checks npm by exchanging its OIDC token before the NuGet push
+Context: the S5 review left two gaps. CI ran `npm pack --dry-run` but checked nothing in its output, and the release job learned whether npm would take the release only after NuGet had it, so a gap in the npm setup left NuGet ahead.
+Chosen: `npm run check:pack` lists what `npm pack` would ship and fails on any file but package.json, the licence, a README and `dist/**/*.js` with matching `.d.ts`, or on a missing export target; CI and the release job run it. Before the NuGet push the release job runs `check-npm-release.mjs`, which fails if the version is already on npm, then exchanges the run's GitHub OIDC token for an npm token at the endpoint `npm publish` uses, and discards the token. The npm upgrade moved before the NuGet push as well.
+Rejected: `npm publish --dry-run` (it does not authenticate, so it proves nothing about the trusted publisher); publishing to npm first (npm cannot take a version back, NuGet's push already skips duplicates); a list of every expected file (it would change with each new module, where the rule does not).
+Unknown: whether the exchange fails when the trusted publisher allows only `npm stage publish`; if it succeeds, that setting still fails at the publish step, after NuGet.
+
 ### 2026-12-11 — S5: npm publishes the tarball CI packed, after NuGet, without `--provenance`
 Context: the repository is private, and npm generates no provenance statement for a private repository; npm's docs say provenance is not supported for private repositories. The owner has not decided whether the repository goes public. npm trusted publishing needs npm 11.5.1 or later.
 Chosen: the release job packs the Node package after the tests, uploads the tarball with the .NET packages, and publishes that file after the NuGet push. It passes no `--provenance`: under trusted publishing npm adds provenance on its own when the repository is public, so making it public later needs no workflow change. S5.2 now reads "with provenance once the repository is public". The job upgrades npm only if the runner's is older than 11.5.1. A pre-release version is published under the dist-tag `next`, since npm refuses one without a dist-tag and `latest` should stay a release.
