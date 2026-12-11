@@ -12,7 +12,9 @@ name: release
 # repository and release.yml, and npm accepts the job's OIDC token in place of a token. npm adds a
 # provenance statement on its own when the repository is public; it generates none for a private one.
 #
-# A failed run can be re-run: NuGet skips versions it already has, and npm publishes after NuGet.
+# Before the NuGet push the job checks that npm will take the release: the version is new on npm, and npm
+# accepts the run as the package's trusted publisher. A failed run can be re-run: NuGet skips versions it
+# already has, and npm publishes after NuGet.
 
 on:
   push:
@@ -47,6 +49,8 @@ jobs:
       - run: dotnet test SubZeroDev.PluginKit.slnx -c Release --no-build
       - run: dotnet pack SubZeroDev.PluginKit.slnx -c Release --no-build -p:Version=${{ steps.version.outputs.value }} -o artifacts/packages
       - run: dotnet run --project samples/SampleHost -c Release -p:PluginKitVersion=${{ steps.version.outputs.value }}
+      - name: Check the Node package's contents
+        run: npm --prefix node run check:pack
       - name: Pack the Node package
         working-directory: node
         run: npm pack --pack-destination ../artifacts/packages
@@ -54,6 +58,14 @@ jobs:
         with:
           name: packages-${{ steps.version.outputs.value }}
           path: artifacts/packages
+      - name: Use an npm that supports trusted publishing (11.5.1 or later)
+        run: |
+          if ! node -e "const [a,b,c]=process.argv[1].split('.').map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm --version)"; then
+            npm install -g npm@^11.5.1
+          fi
+          npm --version
+      - name: Check npm will take the release
+        run: node node/scripts/check-npm-release.mjs
       - name: Check the NuGet.org user is configured
         env:
           NUGET_USER: ${{ vars.NUGET_USER }}
@@ -69,12 +81,6 @@ jobs:
           user: ${{ vars.NUGET_USER }}
       - name: Push to NuGet.org
         run: dotnet nuget push "artifacts/packages/*.nupkg" --api-key "${{ steps.nuget.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
-      - name: Use an npm that supports trusted publishing (11.5.1 or later)
-        run: |
-          if ! node -e "const [a,b,c]=process.argv[1].split('.').map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm --version)"; then
-            npm install -g npm@^11.5.1
-          fi
-          npm --version
       # npm refuses a pre-release without a dist-tag, so a tag such as v1.0.0-rc.1 goes to "next", not "latest".
       - name: Publish to npm
         env:

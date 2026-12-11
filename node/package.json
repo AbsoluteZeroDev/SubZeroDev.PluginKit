@@ -28,6 +28,7 @@
     "embed": "node scripts/embed-schemas.mjs",
     "build": "npm run embed && tsc -p tsconfig.json",
     "test": "node --test test/*.test.mjs",
+    "check:pack": "node scripts/check-pack.mjs",
     "prepack": "npm run build && node -e \"require('node:fs').copyFileSync('../LICENSE', 'LICENSE')\""
   },
   "dependencies": {
