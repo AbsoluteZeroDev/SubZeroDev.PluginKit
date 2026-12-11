@@ -34,22 +34,20 @@ internal sealed partial class StoreLock : IDisposable
     private const int MaxBreakDepth = 4;
 
     private readonly string ownerPath;
-    private readonly TimeSpan budget;
     private FileStream? mutex;
 
-    private StoreLock(string ownerPath, FileStream mutex, StoreOwner owner, TimeSpan budget)
+    private StoreLock(string ownerPath, FileStream mutex, StoreOwner owner)
     {
         this.ownerPath = ownerPath;
         this.mutex = mutex;
-        this.budget = budget;
         Owner = owner;
     }
 
     /// <summary>The owner record this lock placed.</summary>
     public StoreOwner Owner { get; }
 
-    /// <summary>This machine's host name as the owner file records it.</summary>
-    internal static string ThisHost { get; } = Dns.GetHostName().ToLowerInvariant();
+    /// <summary>This host as the owner file records it: the host name, and on Linux the pid namespace.</summary>
+    internal static string ThisHost { get; } = HostIdentity();
 
     /// <summary>
     /// Takes the lock of the store at <paramref name="root"/>, retrying every 50 ms within
@@ -85,7 +83,7 @@ internal sealed partial class StoreLock : IDisposable
 
                     if (held)
                     {
-                        return new StoreLock(ownerPath, mutex, me, limit);
+                        return new StoreLock(ownerPath, mutex, me);
                     }
                 }
                 finally
@@ -207,12 +205,36 @@ internal sealed partial class StoreLock : IDisposable
 
         try
         {
-            DeleteIfMine(ownerPath, Owner.Token, budget);
+            DeleteIfMine(ownerPath, Owner.Token, DefaultBudget);
         }
         finally
         {
             mutex.Dispose();
             mutex = null;
+        }
+    }
+
+    // Processes that share a host name need not share a process table: WSL beside Windows, or containers. On
+    // Linux the pid namespace joins the name, so an owner in another namespace is remote and never judged gone.
+    private static string HostIdentity()
+    {
+        var name = Dns.GetHostName().ToLowerInvariant();
+        if (!OperatingSystem.IsLinux())
+        {
+            return name;
+        }
+
+        try
+        {
+            var target = new FileInfo("/proc/self/ns/pid").LinkTarget;
+            var digits = target is not null && target.StartsWith("pid:[", StringComparison.Ordinal) && target.EndsWith(']')
+                ? target[5..^1]
+                : string.Empty;
+            return digits.Length > 0 && digits.All(char.IsAsciiDigit) ? $"{name}+{digits}" : name;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return name;
         }
     }
 
@@ -228,9 +250,14 @@ internal sealed partial class StoreLock : IDisposable
         {
             return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
-        catch (IOException)
+        catch (IOException e) when (e is not DirectoryNotFoundException)
         {
             // Held by another host (a sharing violation on Windows, an advisory lock on POSIX).
+            return null;
+        }
+        catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+        {
+            // Being deleted, as Node reports EPERM or EACCES: busy.
             return null;
         }
     }
@@ -373,7 +400,15 @@ internal sealed partial class StoreLock : IDisposable
         }
         finally
         {
-            DeleteIfMine(breakPath, me.Token, DefaultBudget);
+            // A break file left behind names this live process, so it is stale once this process ends and is
+            // broken a level up. Failing here would leave a placed owner file held by nobody.
+            try
+            {
+                DeleteIfMine(breakPath, me.Token, DefaultBudget);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
         }
     }
 

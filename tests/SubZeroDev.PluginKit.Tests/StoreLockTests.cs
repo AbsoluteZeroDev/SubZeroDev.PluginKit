@@ -190,6 +190,21 @@ public sealed partial class StoreLockTests : IDisposable
         Assert.False(StoreLock.IsRunning(DeadPid()));
     }
 
+    [Fact]
+    public void ThisHost_names_the_pid_namespace_on_Linux()
+    {
+        var name = System.Net.Dns.GetHostName().ToLowerInvariant();
+        if (OperatingSystem.IsLinux() && File.Exists("/proc/self/ns/pid"))
+        {
+            Assert.StartsWith(name + "+", StoreLock.ThisHost, StringComparison.Ordinal);
+            Assert.True(StoreLock.ThisHost[(name.Length + 1)..].All(char.IsAsciiDigit), StoreLock.ThisHost);
+        }
+        else
+        {
+            Assert.Equal(name, StoreLock.ThisHost);
+        }
+    }
+
     private string Package(string id, TimeSpan age)
     {
         var directory = Directory.CreateDirectory(Path.Combine(root, "packages", id, "1.0.0", new string('e', 64))).FullName;

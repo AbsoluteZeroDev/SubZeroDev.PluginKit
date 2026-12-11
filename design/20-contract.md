@@ -22,7 +22,7 @@ the .NET member's behaviour is the specification and the Node one must match it.
    staging directory only when its owner process is gone.
 4. `host/store-lock`: at most one process, of either language, holds the store lock of a store at a time,
    on every platform the kit supports.
-5. `host/store-lock`: a process breaks another's owner file only when that file names the same host name
+5. `host/store-lock`: a process breaks another's owner file only when that file names the same host
    and a process id that is not running, and only while it holds the break lock. The owner and break files
    are complete whenever they exist.
 6. `host/store`, `host/lifecycle`: a lock entry is committed only for a package that verified, resolved
@@ -373,7 +373,9 @@ migration.
 UTF-8 JSON, one object, one `\n`: `{"ownerVersion":1,"pid":N,"host":"…","token":"…","acquiredAt":"…"}`.
 
 - `pid`: the owning process; `host`: `gethostname()` lower-cased (`os.hostname()` in Node, `Dns.GetHostName()`
-  in .NET), compared case-insensitively; `token`: 32 lowercase hex characters, random per acquisition;
+  in .NET), and on Linux `+` and the inode number of the process's pid namespace (from `/proc/self/ns/pid`),
+  compared case-insensitively. Hosts that share a name but not a process table (WSL beside Windows,
+  containers) therefore never judge each other's owners gone; `token`: 32 lowercase hex characters, random per acquisition;
   `acquiredAt`: a contract timestamp (UTC, `Z`).
 - Placed by writing and flushing `.store.owner.<token>.tmp`, then linking it to `.store.owner` without
   replacing (Node `fs.link`; .NET `link(2)` on Unix, where `File.Move` checks and then renames, and

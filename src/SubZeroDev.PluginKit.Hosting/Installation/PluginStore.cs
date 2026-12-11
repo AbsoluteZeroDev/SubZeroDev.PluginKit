@@ -158,9 +158,10 @@ public sealed class PluginStore
             }
 
             MarkReadOnly(staging);
-            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             using (AcquireLock())
             {
+                // Under the lock: a prune removes empty version and id directories.
+                System.IO.Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 if (!System.IO.Directory.Exists(target))
                 {
                     System.IO.Directory.Move(staging, target);

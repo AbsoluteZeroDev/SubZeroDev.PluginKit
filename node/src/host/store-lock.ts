@@ -5,7 +5,7 @@
 // is broken under `.store.owner.break`, which is placed and judged the same way; a live, remote or
 // unreadable owner is never broken. Attempts repeat every 50 ms and end in a StoreBusyError after 10 s.
 import { randomBytes } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, readlinkSync } from 'node:fs';
 import { link, open, readFile, rm, unlink, type FileHandle } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
@@ -22,7 +22,7 @@ export const breakSuffix = '.break';
 /** The process that holds, or held, a store's lock, as its owner file records it. */
 export interface StoreOwner {
   readonly pid: number;
-  /** `os.hostname()` lower-cased; compared case-insensitively. */
+  /** `os.hostname()` lower-cased, then on Linux `+` and the pid namespace's inode number; compared case-insensitively. */
   readonly host: string;
   /** 32 lowercase hex characters, random per acquisition. */
   readonly token: string;
@@ -72,9 +72,22 @@ const exclusiveLock = 0x1000_0000;
 const busyCodes = new Set(['EEXIST', 'EPERM', 'EACCES', 'EBUSY']);
 const tokenPattern = /^[0-9a-f]{32}$/;
 
-/** This machine's host name as the owner file records it. */
+// Processes that share a host name need not share a process table: WSL beside Windows, or containers. On
+// Linux the pid namespace joins the name, so an owner in another namespace is remote and never judged gone.
+const host = (() => {
+  const name = hostname().toLowerCase();
+  if (process.platform !== 'linux') return name;
+  try {
+    const namespace = /^pid:\[(\d+)\]$/.exec(readlinkSync('/proc/self/ns/pid'))?.[1];
+    return namespace === undefined ? name : `${name}+${namespace}`;
+  } catch {
+    return name;
+  }
+})();
+
+/** This host as the owner file records it: the host name, and on Linux the pid namespace. */
 export function thisHost(): string {
-  return hostname().toLowerCase();
+  return host;
 }
 
 /** Whether a process with `pid` is running on this machine. One that exists but may not be signalled is running. */
@@ -114,7 +127,7 @@ export async function acquireStoreLock(root: string, options: StoreLockOptions =
             held = isStale(observed) && await breakStale(ownerPath, observed, me, options.beforeLink, 0);
           }
         }
-        if (held) return heldLock(ownerPath, mutex, me, budgetMs);
+        if (held) return heldLock(ownerPath, mutex, me);
       } finally {
         if (!held) await mutex.close();
       }
@@ -134,11 +147,16 @@ export async function withStoreLock<T>(
   options: StoreLockOptions = {},
 ): Promise<T> {
   const lock = await acquireStoreLock(root, options);
+  let result: T;
   try {
-    return await action(lock.owner);
-  } finally {
-    await lock.release();
+    result = await action(lock.owner);
+  } catch (error) {
+    // The action's failure is the one to report; a release that also fails must not replace it.
+    await lock.release().catch(() => {});
+    throw error;
   }
+  await lock.release();
+  return result;
 }
 
 /** The bytes of an owner or break file for `owner`. */
@@ -256,18 +274,20 @@ async function breakStale(
     }
     return await place(target, me, beforeLink);
   } finally {
-    await deleteIfMine(breakPath, me.token, defaultBudgetMs);
+    // A break file left behind names this live process, so it is stale once this process ends and is
+    // broken a level up. Failing here would leave a placed owner file held by nobody.
+    await deleteIfMine(breakPath, me.token, defaultBudgetMs).catch(() => {});
   }
 }
 
-function heldLock(ownerPath: string, mutex: Mutex, owner: StoreOwner, budgetMs: number): StoreLock {
+function heldLock(ownerPath: string, mutex: Mutex, owner: StoreOwner): StoreLock {
   let released: Promise<void> | undefined;
   return {
     owner,
     release() {
       released ??= (async () => {
         try {
-          await deleteIfMine(ownerPath, owner.token, budgetMs);
+          await deleteIfMine(ownerPath, owner.token, defaultBudgetMs);
         } finally {
           await mutex.close();
         }

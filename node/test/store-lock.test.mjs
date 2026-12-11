@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { constants, existsSync, mkdtempSync, openSync, closeSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { afterEach, beforeEach, describe, test } from 'node:test';
@@ -52,18 +52,24 @@ async function assertBusy(promise, owner) {
   return error;
 }
 
-// A process whose stdout is read line by line.
+// A process whose stdout is read line by line; once stdout ends, every further line is null.
 function start(command, args) {
   const process_ = spawn(command, args, { stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = createInterface({ input: process_.stdout });
   const queue = [];
   const waiters = [];
+  let closed = false;
   lines.on('line', (line) => (waiters.length > 0 ? waiters.shift()(line) : queue.push(line)));
+  lines.on('close', () => {
+    closed = true;
+    while (waiters.length > 0) waiters.shift()(null);
+  });
   const exited = new Promise((resolve) => process_.on('exit', (code, signal) => resolve({ code, signal })));
   return {
     process: process_,
     exited,
-    line: () => (queue.length > 0 ? Promise.resolve(queue.shift()) : new Promise((resolve) => waiters.push(resolve))),
+    line: () => (queue.length > 0 ? Promise.resolve(queue.shift())
+      : closed ? Promise.resolve(null) : new Promise((resolve) => waiters.push(resolve))),
   };
 }
 
@@ -166,6 +172,16 @@ describe('in one process', () => {
     await lock.release();
   });
 
+  test('thisHost names the pid namespace on Linux', () => {
+    const name = hostname().toLowerCase();
+    if (process.platform === 'linux' && existsSync('/proc/self/ns/pid')) {
+      assert.ok(thisHost().startsWith(`${name}+`), thisHost());
+      assert.match(thisHost(), /\+\d+$/);
+    } else {
+      assert.equal(thisHost(), name);
+    }
+  });
+
   test('isProcessRunning', () => {
     assert.equal(isProcessRunning(process.pid), true);
     assert.equal(isProcessRunning(process.ppid), true);
@@ -197,6 +213,15 @@ describe('across processes', () => {
 
   test('Node hosts never overlap', { timeout: 120_000 }, () =>
     contend([1, 2, 3].map(() => (probe) => node('contend', root, '40', probe))));
+
+  test('hosts racing to break one stale owner never overlap', { timeout: 120_000 }, async () => {
+    writeFileSync(ownerPath(), record({ pid: deadPid() }));
+    writeFileSync(`${ownerPath()}.break`, record({ pid: deadPid(), token: 'b'.repeat(32) }));
+    const nodes = [1, 2, 3].map(() => (probe) => node('contend', root, '5', probe));
+    const dotnets = noDriver ? [] : [1, 2].map(() => (probe) => dotnet('contend', root, '5', probe));
+    await contend([...nodes, ...dotnets]);
+    assert.deepEqual(readdirSync(root).filter((name) => name.includes('.break') || name.endsWith('.tmp')), []);
+  });
 
   test('Node and .NET hosts never overlap', { skip: noDriver, timeout: 120_000 }, () =>
     contend([
@@ -266,8 +291,11 @@ describe('across processes', () => {
   test('a .NET commit takes the shared lock', { skip: noDriver, timeout: 60_000 }, async () => {
     const lock = await acquireStoreLock(root);
     const commit = dotnet('commit', root, '1', 'node-test');
-    setTimeout(() => lock.release(), 300);
+    let released = false;
+    // Long enough for the driver to start and reach the lock, so a commit that skipped it would come first.
+    setTimeout(() => { released = true; lock.release(); }, 2000);
     assert.equal(await commit.line(), 'committed');
+    assert.ok(released, 'the commit finished while Node held the store lock');
     assert.equal((await commit.exited).code, 0);
     const committed = JSON.parse(readFileSync(join(root, 'plugins.lock.json'), 'utf8'));
     assert.equal(committed.generation, 1);
