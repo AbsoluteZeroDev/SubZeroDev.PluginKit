@@ -152,7 +152,7 @@ Acceptance:
 Out of scope: release.
 
 ## S14 — Ship the host
-Status: todo
+Status: done
 Delivers: as a Node developer, I install the kit from npm and the host works on Windows x64, Windows arm64, Linux and macOS with nothing compiled on install.
 Touches: `.github/workflows/release.yml`, `.github/workflows/ci.yml`, `node/scripts/check-pack.mjs`, README
 Depends on: S13

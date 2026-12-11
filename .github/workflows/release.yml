@@ -25,7 +25,24 @@ permissions:
   id-token: write # trusted publishing: lets the job request a GitHub OIDC token
 
 jobs:
+  # The Windows job helper, with NativeAOT, for both Windows architectures: NativeAOT needs a Windows
+  # machine, and the x64 runner cross-compiles arm64. The publish job packs them into the Node package.
+  helper:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: node node/scripts/build-helper.mjs --rid win-x64 --rid win-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: job-helper
+          path: node/dist/host/bin
+          if-no-files-found: error
+
   publish:
+    needs: helper
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +57,10 @@ jobs:
           node-version: 24
       - run: npm --prefix node ci
       - run: npm --prefix node run build
+      - uses: actions/download-artifact@v4
+        with:
+          name: job-helper
+          path: node/dist/host/bin
       - name: Read the version from the tag
         id: version
         run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
@@ -50,7 +71,9 @@ jobs:
       - run: dotnet pack SubZeroDev.PluginKit.slnx -c Release --no-build -p:Version=${{ steps.version.outputs.value }} -o artifacts/packages
       - run: dotnet run --project samples/SampleHost -c Release -p:PluginKitVersion=${{ steps.version.outputs.value }}
       - name: Check the Node package's contents
-        run: npm --prefix node run check:pack
+        run: npm --prefix node run check:pack -- --require-helpers
+      - name: Check the packed Node package installs and runs a plugin
+        run: npm --prefix node run check:installed
       - name: Pack the Node package
         working-directory: node
         run: npm pack --pack-destination ../artifacts/packages
