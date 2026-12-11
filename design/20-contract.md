@@ -327,8 +327,8 @@ class ProcessPluginInvoker implements PluginInvoker {
   invoke(context: InvocationContext): Promise<InvocationResult>;
 }
 interface InvocationRequest {
-  readonly entrypoint: readonly string[]; readonly command: string; readonly inputPath: string;
-  readonly outputDirectory: string; readonly configPath?: string; readonly dryRun?: boolean;
+  readonly entrypoint: readonly string[]; readonly command: string; readonly inputPath?: string;
+  readonly configPath?: string; readonly dryRun?: boolean;
 }
 const ArgvBinder: { bind(request: InvocationRequest): readonly string[] | undefined; isAbsolute(path: string): boolean };
 const RuntimeTypes: { readonly Process: 'process'; readonly Dotnet: 'dotnet'; readonly Node: 'node';
@@ -341,18 +341,37 @@ const EntrypointResolver: {
          runtimeExecutables: Readonly<Record<string, string>>): PluginRuntime | undefined;
 };
 interface CommandSchema { readonly set: SchemaSet; readonly id: string; }
+const CommandSchema: { validate(schema: CommandSchema, instance: unknown): { readonly valid: boolean; readonly errors: readonly string[] } };
 interface EnvelopeExpectation {
   readonly plugin: { readonly id: string; readonly version: string }; readonly command: PluginCommand;
   readonly exitCode: number; readonly outputDirectory: string; readonly outputSchema?: CommandSchema;
-  readonly startedAfter?: Date; readonly finishedBefore?: Date;
 }
-interface EnvelopeCheck { readonly valid: boolean; readonly envelope?: ResultEnvelope; readonly problems: readonly string[]; }
+interface EnvelopeCheck {
+  readonly valid: boolean; readonly envelope?: ResultEnvelope;
+  readonly problems: readonly string[]; readonly notes: readonly string[];
+}
 const EnvelopeValidator: {
   readonly maxDataBytes: 262144;
-  check(envelope: JsonValue, expectation: EnvelopeExpectation): EnvelopeCheck;
-  tryParseDuration(text: string): number | undefined;   // milliseconds
+  check(envelope: string | JsonValue, expectation: EnvelopeExpectation): EnvelopeCheck;   // text is parsed strictly
+  tryParseDuration(text: string | undefined): number | undefined;   // milliseconds
 };
 ```
+
+The invocation surface lives in three modules: `host/invocation` (binding and entrypoint resolution),
+`host/envelope` (schemas and the envelope check) and `host/invoker` (the process invoker).
+
+Where the Node invoker differs from .NET:
+
+- `InvocationRequest` has no output directory, as the .NET argument vector has none: the output directory
+  reaches the plugin through `SUBZERODEV_PLUGIN_OUTPUT`. `inputPath` is optional, as .NET's is.
+- `EnvelopeExpectation` has no `startedAfter` or `finishedBefore`: .NET checks neither.
+- The runtime type constants are spelled `Dotnet` and `PowerShell` with the contract's lower-case values;
+  `InvocationOutcome` values are kebab-case strings where .NET has enum members.
+- On Windows the resolver trims trailing dots and spaces from an entrypoint's extension before the shell
+  check, as Windows does when it opens the file, so `run.cmd.` is refused as `run.cmd` is.
+- On Windows the plugin starts through the job helper, whose environment the C runtime extends with
+  variables of its own (`PATH`, `USERPROFILE` and others); the helper gives the plugin only the names the
+  host set, so the environment matches .NET's.
 
 ### The job helper (Windows)
 
@@ -360,13 +379,16 @@ Not a JavaScript surface: a process protocol between `host/job` and `subzerodev-
 
 - **Argument vector**: exactly one argument, the absolute path of a job spec file.
 - **Job spec** (UTF-8 JSON, written by the host, read once):
-  `{"specVersion":1,"hostPid":N,"argv":["…"],"cwd":"…","status":"…"}`. `hostPid` is the host process,
+  `{"specVersion":1,"hostPid":N,"argv":["…"],"cwd":"…","env":["…"],"status":"…"}`. `hostPid` is the host process,
   which the helper opens for `SYNCHRONIZE` before it starts anything. `cwd` is the run directory's `work`, as
   .NET sets `WorkingDirectory`. `argv[0]` is an absolute path to an executable; the helper builds the command
   line from `argv` so that both `CommandLineToArgvW` and the Microsoft C runtime parse it back to `argv`
   exactly. An argument holding NUL is refused (stage `spec`); a lone surrogate passes through as the UTF-16
-  unit it is. `status` is the absolute path the helper writes its report to. The environment is the
-  helper's own, which the host sets to the plugin's.
+  unit it is. `status` is the absolute path the helper writes its report to. The host starts the
+  helper with the plugin's environment; `env` names its variables, and the plugin gets those of the
+  helper's variables and no others, because the C runtime that starts the helper adds some of its own. Names
+  only, so no secret value is written to the spec. A name that is empty, holds `=` or NUL, or repeats another
+  without regard to case is refused (stage `spec`).
 - **Job status** (written once, to a temporary file renamed over `status`):
   `{"statusVersion":1,"stage":"started","pid":N}` when the plugin is running inside the job, or
   `{"statusVersion":1,"stage":"spec"|"host"|"job"|"spawn","error":N}` naming the step that failed and its

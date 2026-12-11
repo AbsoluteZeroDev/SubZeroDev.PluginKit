@@ -233,59 +233,60 @@ public sealed class ProcessPluginInvoker(ProcessInvokerOptions? options = null) 
         }
 
         var inputPath = Path.Combine(invocationDirectory, "input.json");
-        await File.WriteAllBytesAsync(inputPath, JsonSerializer.SerializeToUtf8Bytes(context.Input), cancellationToken).ConfigureAwait(false);
+        JobObject? job = null;
+        try
+        {
+            await File.WriteAllBytesAsync(inputPath, JsonSerializer.SerializeToUtf8Bytes(context.Input), cancellationToken).ConfigureAwait(false);
 
-        var argv = ArgvBinder.Bind(new InvocationRequest
-        {
-            Entrypoint = vector,
-            Command = context.Command.Id,
-            ConfigPath = context.ConfigPath,
-            InputPath = inputPath,
-            DryRun = context.DryRun,
-        });
-        if (argv is null)
-        {
-            return Refuse("the argument vector could not be bound; the config path must be absolute", []);
-        }
+            var argv = ArgvBinder.Bind(new InvocationRequest
+            {
+                Entrypoint = vector,
+                Command = context.Command.Id,
+                ConfigPath = context.ConfigPath,
+                InputPath = inputPath,
+                DryRun = context.DryRun,
+            });
+            if (argv is null)
+            {
+                return Refuse("the argument vector could not be bound; the config path must be absolute", []);
+            }
 
-        var start = new ProcessStartInfo(argv[0])
-        {
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            WorkingDirectory = work,
-        };
-        foreach (var argument in argv.Skip(1))
-        {
-            start.ArgumentList.Add(argument);
-        }
+            var start = new ProcessStartInfo(argv[0])
+            {
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                WorkingDirectory = work,
+            };
+            foreach (var argument in argv.Skip(1))
+            {
+                start.ArgumentList.Add(argument);
+            }
 
-        start.Environment.Clear();
-        foreach (var name in options.InheritedEnvironment)
-        {
-            var value = Environment.GetEnvironmentVariable(name);
-            if (value is not null)
+            start.Environment.Clear();
+            foreach (var name in options.InheritedEnvironment)
+            {
+                var value = Environment.GetEnvironmentVariable(name);
+                if (value is not null)
+                {
+                    start.Environment[name] = value;
+                }
+            }
+
+            start.Environment["TEMP"] = temp;
+            start.Environment["TMP"] = temp;
+            start.Environment["TMPDIR"] = temp;
+            start.Environment[CacheVariable] = cache;
+            start.Environment[OutputVariable] = output;
+            foreach (var (name, value) in secretEnvironment)
             {
                 start.Environment[name] = value;
             }
-        }
 
-        start.Environment["TEMP"] = temp;
-        start.Environment["TMP"] = temp;
-        start.Environment["TMPDIR"] = temp;
-        start.Environment[CacheVariable] = cache;
-        start.Environment[OutputVariable] = output;
-        foreach (var (name, value) in secretEnvironment)
-        {
-            start.Environment[name] = value;
-        }
-
-        var job = OperatingSystem.IsWindows() ? new JobObject() : null;
-        using var process = new Process { StartInfo = start };
-        try
-        {
+            job = OperatingSystem.IsWindows() ? new JobObject() : null;
+            using var process = new Process { StartInfo = start };
             try
             {
                 process.Start();

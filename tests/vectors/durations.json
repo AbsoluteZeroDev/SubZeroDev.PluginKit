@@ -1,0 +1,48 @@
+{
+  "description": "A command's declared timeout, an ISO 8601 duration of whole units read as a year of 365 days and a month of 30. valid gives the duration in seconds; max reads as the longest duration the host can hold (.NET TimeSpan.MaxValue); invalid is not a duration and falls back to the default timeout. Digits are ASCII only, and nothing may follow the last unit, a trailing newline included.",
+  "valid": [
+    { "text": "PT5S", "seconds": 5 },
+    { "text": "PT0S", "seconds": 0 },
+    { "text": "P0D", "seconds": 0 },
+    { "text": "PT90S", "seconds": 90 },
+    { "text": "PT0005S", "seconds": 5 },
+    { "text": "PT10M", "seconds": 600 },
+    { "text": "PT1H30M", "seconds": 5400 },
+    { "text": "P1D", "seconds": 86400 },
+    { "text": "P1DT2H", "seconds": 93600 },
+    { "text": "P1W", "seconds": 604800 },
+    { "text": "P1M", "seconds": 2592000 },
+    { "text": "P1Y", "seconds": 31536000 },
+    { "text": "P1Y2M3W4DT5H6M7S", "seconds": 38898367 },
+    { "text": "P29247Y", "seconds": 922333392000 }
+  ],
+  "max": [
+    "P29248Y",
+    "P10675200D",
+    "PT99999999999999999999S",
+    "P99999999999999999999999999999999999999Y"
+  ],
+  "invalid": [
+    "",
+    "P",
+    "PT",
+    "P1DT",
+    "5S",
+    "PT5",
+    "pt5s",
+    "PT-5S",
+    "PT+5S",
+    "PT1.5S",
+    "PT1,5S",
+    " PT5S",
+    "PT5S ",
+    "PT5S\n",
+    "PT٥S",
+    "PT５S",
+    "P1H",
+    "PT1D",
+    "P1M1Y",
+    "PT5S5S",
+    "P1DT1H1D"
+  ]
+}
