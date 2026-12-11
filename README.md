@@ -168,19 +168,24 @@ Nothing is compiled or downloaded on install. On Linux and macOS no helper is us
 own process group.
 
 The helper is not signed. Endpoint protection may block or quarantine it, and then every invocation ends as
-`StartFailed` with a message naming the helper. To allow it:
+`StartFailed` with a message about the job helper. To allow it:
 
 - **Microsoft Defender:** add an exclusion for the helper's file, or for its folder.
 - **AppLocker or App Control (WDAC):** allow the helper by path, or by file hash. A hash rule must be
   renewed with each kit version.
 - **Another product:** allow `subzerodev-plugin-job.exe` by path or by hash, as that product does.
 
-To run the helper from a folder your policy already allows, copy it there and pass that path to the invoker:
+To run the helper from a folder your policy already allows, copy it there and pass that path to an invoker
+of your own. A host given an invoker does not pass its `runtimeExecutables` to it, so give the invoker
+the same map:
 
 ```js
 import { ProcessPluginInvoker } from '@subzerodevelopment/plugin-kit/host';
 
-const invoker = new ProcessPluginInvoker({ jobHelperPath: 'C:\\Program Files\\MyHost\\subzerodev-plugin-job.exe' });
+const invoker = new ProcessPluginInvoker({
+  runtimeExecutables: options.runtimeExecutables,
+  jobHelperPath: 'C:\\Program Files\\MyHost\\subzerodev-plugin-job.exe',
+});
 await using host = new PluginHost({ ...options, invoker });
 ```
 
