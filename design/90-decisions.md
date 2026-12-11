@@ -7,6 +7,11 @@ Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldes
 ## Open
 <Questions still undecided. A *todo* noticed while building is a GitHub issue, not an entry here.>
 
+### 2026-12-11 — S5: npm publishes the tarball CI packed, after NuGet, without `--provenance`
+Context: the repository is private, and npm generates no provenance statement for a private repository; npm's docs say provenance is not supported for private repositories. The owner has not decided whether the repository goes public. npm trusted publishing needs npm 11.5.1 or later.
+Chosen: the release job packs the Node package after the tests, uploads the tarball with the .NET packages, and publishes that file after the NuGet push. It passes no `--provenance`: under trusted publishing npm adds provenance on its own when the repository is public, so making it public later needs no workflow change. S5.2 now reads "with provenance once the repository is public". The job upgrades npm only if the runner's is older than 11.5.1.
+Rejected: `--provenance` (fails while private); publishing before NuGet (a NuGet failure would leave npm ahead, and npm refuses to republish a version, while NuGet's push already skips duplicates on a re-run); a second workflow for npm (the trusted publisher names one workflow file, and one tag should release both).
+
 ### 2026-12-11 — The npm package is `@subzerodevelopment/plugin-kit`
 Context: the owner created the npm organization `subzerodevelopment`, so the scope is `@subzerodevelopment`, not the `@subzerodev` the design assumed.
 Chosen: rename the package to `@subzerodevelopment/plugin-kit` before its first publish. The import alias the README recommends stays `subzerodev-plugin-kit`, since an alias is the plugin's own name for the kit.

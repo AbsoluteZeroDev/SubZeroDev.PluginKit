@@ -67,8 +67,8 @@ keeps stdout machine-only, logs JSON lines to stderr, and maps results to the co
 ## Node
 
 `node/` holds `@subzerodevelopment/plugin-kit`, the Node counterpart for plugin authors. ESM, TypeScript
-declarations, Node 22 or later, one runtime dependency (Ajv). It is not on npm yet; the plan is in
-[design/10-design.md](design/10-design.md), and the build order in [design/30-slices.md](design/30-slices.md).
+declarations, Node 22 or later, one runtime dependency (Ajv). It is on npm, released by the same tag as the
+.NET packages; the design is in [design/10-design.md](design/10-design.md).
 
 ```js
 import { PluginVersion, VersionRange, parseStrictJson, canonicalSha256Hex, validateContract } from '@subzerodevelopment/plugin-kit';
@@ -112,8 +112,8 @@ await PackageBuilder.writeDescriptor('dist/my-plugin', { mode: PackageModes.deve
 The shared vectors in `tests/vectors/` run against both implementations, so they agree byte for byte.
 
 A package path may hold only letters, digits and `. _ + -`, so a plugin cannot ship
-`node_modules/@subzerodevelopment/plugin-kit`. Once the kit is on npm, install it under an alias and import it by
-that name, or bundle the plugin into one script:
+`node_modules/@subzerodevelopment/plugin-kit`. Install the kit under an alias and import it by that name, or
+bundle the plugin into one script:
 
 ```powershell
 npm install subzerodev-plugin-kit@npm:@subzerodevelopment/plugin-kit
