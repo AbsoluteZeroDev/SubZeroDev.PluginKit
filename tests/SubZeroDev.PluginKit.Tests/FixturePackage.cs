@@ -153,8 +153,8 @@ internal sealed class FixturePackage : IDisposable
     /// Lays the Node fixture out as a plugin author would ship it: the manifest and entry script, the
     /// schemas, data and extension it shares with the .NET fixture, and a <c>node_modules</c> holding
     /// the built kit and its runtime dependencies, copied from <c>node/</c> without touching the network.
-    /// The kit goes under its npm alias, <c>subzerodev-plugin-kit</c>: a package path may not contain
-    /// <c>@</c>, so <c>node_modules/@subzerodevelopment/plugin-kit</c> cannot be shipped.
+    /// The kit goes where npm installs it, <c>node_modules/@subzerodevelopment/plugin-kit</c>, so the package
+    /// descriptor is schema 1.1.0, the first to admit <c>@</c> in a path.
     /// </summary>
     private static void AssembleNodeFixture(string target)
     {
@@ -170,7 +170,7 @@ internal sealed class FixturePackage : IDisposable
         CopyDirectory(Path.Combine(DotNetSource, "data"), Path.Combine(target, "data"));
 
         var modules = Path.Combine(target, "node_modules");
-        var kit = Path.Combine(modules, "subzerodev-plugin-kit");
+        var kit = Path.Combine(modules, "@subzerodevelopment", "plugin-kit");
         Directory.CreateDirectory(kit);
         File.Copy(Path.Combine(NodePackage, "package.json"), Path.Combine(kit, "package.json"));
         CopyDirectory(Path.Combine(NodePackage, "dist"), Path.Combine(kit, "dist"));

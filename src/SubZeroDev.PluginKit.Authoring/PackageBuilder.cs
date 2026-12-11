@@ -52,13 +52,16 @@ public static class PackageBuilder
             }
         }
 
+        var manifestEntry = manifestPath.Replace('\\', '/');
+        var extensionEntry = extensionPath?.Replace('\\', '/');
         var descriptor = new PackageDescriptor
         {
+            SchemaVersion = SchemaVersionFor(files, manifestEntry, extensionEntry),
             PluginId = manifest.Id,
             PluginVersion = manifest.Version,
             Mode = mode,
-            Manifest = manifestPath.Replace('\\', '/'),
-            Extension = extensionPath?.Replace('\\', '/'),
+            Manifest = manifestEntry,
+            Extension = extensionEntry,
             Files = [.. files.OrderBy(f => f.Path, StringComparer.Ordinal)],
         };
 
@@ -76,6 +79,18 @@ public static class PackageBuilder
         File.Move(temporary, target, overwrite: true);
         return descriptor;
     }
+
+    /// <summary>
+    /// The lowest descriptor schema version that admits every path: 1.1.0 added <c>@</c> to the path alphabet, for
+    /// scoped npm packages under <c>node_modules/@scope/name</c>. Anything else stays 1.0.0, which hosts that predate
+    /// 1.1 still accept.
+    /// </summary>
+    private static string SchemaVersionFor(IEnumerable<PackageFile> files, string manifest, string? extension) =>
+        manifest.Contains('@', StringComparison.Ordinal)
+        || (extension?.Contains('@', StringComparison.Ordinal) ?? false)
+        || files.Any(f => f.Path.Contains('@', StringComparison.Ordinal))
+            ? "1.1.0"
+            : "1.0.0";
 
     private static bool HasLinkedParent(string root, DirectoryInfo? directory)
     {

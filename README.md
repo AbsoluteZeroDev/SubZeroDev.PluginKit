@@ -111,13 +111,15 @@ await PackageBuilder.writeDescriptor('dist/my-plugin', { mode: PackageModes.deve
 
 The shared vectors in `tests/vectors/` run against both implementations, so they agree byte for byte.
 
-A package path may hold only letters, digits and `. _ + -`, so a plugin cannot ship
-`node_modules/@subzerodevelopment/plugin-kit`. Install the kit under an alias and import it by that name, or
-bundle the plugin into one script:
+A plugin ships its `node_modules` as npm installed it, scoped packages included:
 
 ```powershell
-npm install subzerodev-plugin-kit@npm:@subzerodevelopment/plugin-kit
+npm install @subzerodevelopment/plugin-kit
 ```
+
+A package path may hold letters, digits and `. _ + - @`. `@` arrived in package descriptor schema 1.1.0, so
+both builders write 1.1.0 when a path holds `@` and 1.0.0 otherwise. A host built on PluginKit 0.2.0 or
+earlier knows only 1.0.0 and refuses a 1.1.0 package as `schema-invalid`.
 
 `tests/SubZeroDev.PluginKit.NodeFixturePlugin` is a plugin laid out that way. The .NET `PluginHost` runs
 the same lifecycle tests against it as against the .NET fixture, on Windows and Linux.

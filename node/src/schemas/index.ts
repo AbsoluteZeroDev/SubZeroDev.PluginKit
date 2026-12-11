@@ -1,4 +1,4 @@
-// The PluginContract 1.0.0 schemas, embedded from the pinned contract submodule at build time, validated with
+// The PluginContract schemas, embedded from the pinned contract submodule at build time, validated with
 // Ajv's JSON Schema 2020-12 dialect in strict mode. The counterpart of ContractSchemas in SubZeroDev.PluginKit.Schema.
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { ErrorObject, ValidateFunction } from 'ajv';
@@ -19,12 +19,19 @@ export interface SchemaValidationResult {
   readonly errors: readonly string[];
 }
 
-/** The schema's `$id`, e.g. https://schemas.subzerodev.com/plugin-manifest/1.0.0/plugin-manifest.schema.json. */
+/**
+ * The schema's `$id`, e.g. https://schemas.subzerodev.com/package-descriptor/1.1.0/package-descriptor.schema.json.
+ * Each schema keeps its own version, so the `$id` is read from the embedded document rather than assumed.
+ */
 export function contractSchemaId(name: ContractSchemaName): string {
   if (!contractSchemaNames.includes(name)) {
     throw new RangeError(`'${String(name)}' is not a contract schema.`);
   }
-  return `https://schemas.subzerodev.com/${name}/1.0.0/${name}.schema.json`;
+  const id = (embeddedSchemas[name] as { $id?: unknown })['$id'];
+  if (typeof id !== 'string') {
+    throw new Error(`The embedded schema '${name}' has no $id.`);
+  }
+  return id;
 }
 
 /** The embedded schema document, as the pinned contract holds it. Each call returns a fresh copy. */

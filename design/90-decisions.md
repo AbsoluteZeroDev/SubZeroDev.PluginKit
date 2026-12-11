@@ -7,6 +7,12 @@ Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldes
 ## Open
 <Questions still undecided. A *todo* noticed while building is a GitHub issue, not an entry here.>
 
+### 2026-12-11 — S7: a package path may hold `@`; the builders write the lowest descriptor version that fits
+Context: the S4 entry below shipped the kit under an npm alias because the contract's path alphabet refused `@`, and it rejected widening the alphabet as the contract's decision. The contract made it: PluginContract ADR-006 adds `@` in package descriptor schema 1.1.0 (profile 1.1.0), and refuses `@` in a descriptor that declares 1.0.x. This supersedes the S4 alias entry and the alias half of the npm-scope entry. Separately, the repository went public on 2026-12-11, so the S5 entry's private-repository context no longer holds: npm now adds provenance with no workflow change, as S5 planned.
+Chosen: the contract submodule moves to that commit. Schema `$id`s are read from the embedded schemas, in both languages, instead of being built from a fixed 1.0.0, since the schemas now version apart. Both builders write `schemaVersion` 1.1.0 when the manifest, the extension or any file path holds `@`, and 1.0.0 otherwise. The Node fixture ships the kit at `node_modules/@subzerodevelopment/plugin-kit` and imports it by its own name; the README drops the alias.
+Rejected: always writing 1.1.0 (a host on PluginKit 0.2.0 or earlier would refuse every new package, not only the ones that need `@`); a per-schema version table in code (one more place to change at each contract bump, and it can disagree with the embedded file).
+Unknown: none.
+
 ### 2026-12-11 — S6: the release checks npm by exchanging its OIDC token before the NuGet push
 Context: the S5 review left two gaps. CI ran `npm pack --dry-run` but checked nothing in its output, and the release job learned whether npm would take the release only after NuGet had it, so a gap in the npm setup left NuGet ahead.
 Chosen: `npm run check:pack` lists what `npm pack` would ship and fails on any file but package.json, the licence, a README and `dist/**/*.js` with matching `.d.ts`, or on a missing export target; CI and the release job run it. Before the NuGet push the release job runs `check-npm-release.mjs`, which fails if the version is already on npm, then exchanges the run's GitHub OIDC token for an npm token at the endpoint `npm publish` uses, and discards the token. The npm upgrade moved before the NuGet push as well.
