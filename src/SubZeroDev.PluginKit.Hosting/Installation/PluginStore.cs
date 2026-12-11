@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Globalization;
 using System.Text.Json;
 using SubZeroDev.PluginKit.Hosting.Packages;
 using SubZeroDev.PluginKit.Json;
@@ -42,14 +44,17 @@ public sealed class LockConflictException : Exception
 /// <summary>
 /// Immutable, versioned package storage plus the lock that names the active set.
 /// Layout under <see cref="Root"/>:
-/// <c>packages/&lt;id&gt;/&lt;version&gt;/&lt;digest&gt;/</c> for installed releases, <c>staging/</c> for
-/// copies in progress, and <see cref="PluginLock.FileName"/>. A package directory is written once, by
-/// an atomic rename of a verified staging copy, and never changed; the active set changes only when
-/// the lock is atomically replaced.
+/// <c>packages/&lt;id&gt;/&lt;version&gt;/&lt;digest&gt;/</c> for installed releases,
+/// <c>staging/&lt;host&gt;-&lt;pid&gt;-&lt;token&gt;/</c> for copies in progress, and
+/// <see cref="PluginLock.FileName"/>. A package directory is written once, by an atomic rename of a
+/// verified staging copy, and never changed; the active set changes only when the lock is atomically
+/// replaced. Every write that names a shared path takes the store lock (<c>.store.lock</c> and
+/// <c>.store.owner</c>), which .NET and Node hosts share, so any number of them may use one store at once.
 /// </summary>
 public sealed class PluginStore
 {
-    private const string MutexFileName = ".store.lock";
+    private static readonly TimeSpan PruneGracePeriod = TimeSpan.FromHours(1);
+    private static readonly SearchValues<char> LowerHex = SearchValues.Create("0123456789abcdef");
 
     /// <summary>Creates a store rooted at <paramref name="root"/>, creating the directory if needed.</summary>
     public PluginStore(string root)
@@ -73,12 +78,20 @@ public sealed class PluginStore
     /// <summary>Reads the lock, or returns <see langword="null"/> when none has been committed.</summary>
     public PluginLock? ReadLock()
     {
-        if (!File.Exists(LockPath))
+        byte[] bytes;
+        try
+        {
+            // Read, write and delete sharing, so a reader never blocks another host's commit.
+            using var stream = new FileStream(LockPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            bytes = buffer.ToArray();
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
             return null;
         }
 
-        var bytes = File.ReadAllBytes(LockPath);
         using var document = StrictJson.Parse(bytes);
         return ContractJson.Deserialize<PluginLock>(document.RootElement);
     }
@@ -124,12 +137,12 @@ public sealed class PluginStore
         var target = Path.Combine(Root, relative);
         var lockPath = relative.Replace('\\', '/');
 
-        if (System.IO.Directory.Exists(target))
+        if (Refresh(target))
         {
             return await ExistingAsync(target, lockPath, verification.ContentDigest!, policy, cancellationToken).ConfigureAwait(false);
         }
 
-        var staging = Path.Combine(StagingDirectory, Guid.NewGuid().ToString("N"));
+        var staging = Path.Combine(StagingDirectory, $"{StoreLock.ThisHost}-{Environment.ProcessId}-{StoreLock.NewToken()}");
         try
         {
             await CopyPackageAsync(source, staging, descriptor, cancellationToken).ConfigureAwait(false);
@@ -145,14 +158,17 @@ public sealed class PluginStore
             }
 
             MarkReadOnly(staging);
-            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            using (AcquireMutex())
+            using (AcquireLock())
             {
+                // Under the lock: a prune removes empty version and id directories.
+                System.IO.Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 if (!System.IO.Directory.Exists(target))
                 {
                     System.IO.Directory.Move(staging, target);
                     return new StoredPackage { Verification = staged, Directory = target, LockPath = lockPath };
                 }
+
+                Touch(target);
             }
 
             return await ExistingAsync(target, lockPath, verification.ContentDigest!, policy, cancellationToken).ConfigureAwait(false);
@@ -171,7 +187,7 @@ public sealed class PluginStore
     public void CommitLock(PluginLock next)
     {
         ArgumentNullException.ThrowIfNull(next);
-        using var mutex = AcquireMutex();
+        using var storeLock = AcquireLock();
         var current = ReadLock();
         var expected = (current?.Generation ?? 0) + 1;
         if (next.Generation != expected)
@@ -190,7 +206,8 @@ public sealed class PluginStore
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporary, LockPath, overwrite: true);
+            // A reader without delete sharing (a host before the store lock) blocks the rename; retry it.
+            StoreLock.Retry(() => File.Move(temporary, LockPath, overwrite: true));
         }
         finally
         {
@@ -202,12 +219,16 @@ public sealed class PluginStore
     }
 
     /// <summary>
-    /// Deletes installed package directories the committed lock does not name, and abandoned staging
-    /// copies. Returns how many package directories were removed.
+    /// Deletes installed package directories that the committed lock does not name and that are older than
+    /// an hour (younger ones may belong to an install another host has not committed yet), and staging
+    /// copies whose process on this machine is gone. Returns how many package directories were removed.
     /// </summary>
-    public int Prune()
+    public int Prune() => PruneOlderThan(PruneGracePeriod);
+
+    internal int PruneOlderThan(TimeSpan gracePeriod)
     {
-        using var mutex = AcquireMutex();
+        using var storeLock = AcquireLock();
+        var now = DateTime.UtcNow;
         var keep = new HashSet<string>(
             (ReadLock()?.Plugins ?? []).Where(p => !p.IsDevelopment).Select(p => Path.GetFullPath(Path.Combine(Root, p.Path))),
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -221,7 +242,8 @@ public sealed class PluginStore
                 {
                     foreach (var digestDirectory in System.IO.Directory.EnumerateDirectories(versionDirectory))
                     {
-                        if (!keep.Contains(Path.GetFullPath(digestDirectory)))
+                        if (!keep.Contains(Path.GetFullPath(digestDirectory))
+                            && now - System.IO.Directory.GetLastWriteTimeUtc(digestDirectory) > gracePeriod)
                         {
                             DeleteTree(digestDirectory);
                             removed++;
@@ -235,9 +257,59 @@ public sealed class PluginStore
             }
         }
 
-        DeleteTree(StagingDirectory);
+        if (System.IO.Directory.Exists(StagingDirectory))
+        {
+            foreach (var staging in System.IO.Directory.EnumerateDirectories(StagingDirectory))
+            {
+                if (IsAbandoned(Path.GetFileName(staging), now - System.IO.Directory.GetLastWriteTimeUtc(staging), gracePeriod))
+                {
+                    DeleteTree(staging);
+                }
+            }
+        }
+
         return removed;
     }
+
+    // A staging directory is <host>-<pid>-<token>; it is abandoned when it names this host and a process
+    // that is gone. One named otherwise (a host before the store lock named it by a GUID) is abandoned once
+    // it is older than the grace period.
+    private static bool IsAbandoned(string name, TimeSpan age, TimeSpan gracePeriod)
+    {
+        var tokenAt = name.LastIndexOf('-');
+        var pidAt = tokenAt > 0 ? name.LastIndexOf('-', tokenAt - 1) : -1;
+        if (pidAt <= 0
+            || name.Length - tokenAt - 1 != 32
+            || name.AsSpan(tokenAt + 1).ContainsAnyExcept(LowerHex)
+            || !int.TryParse(name.AsSpan(pidAt + 1, tokenAt - pidAt - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var pid)
+            || pid <= 0)
+        {
+            return age > gracePeriod;
+        }
+
+        return string.Equals(name[..pidAt], StoreLock.ThisHost, StringComparison.OrdinalIgnoreCase) && !StoreLock.IsRunning(pid);
+    }
+
+    // Under the store lock, refreshes an existing package directory's modification time, so a prune by
+    // another host keeps it while this install commits. False when it does not exist.
+    private bool Refresh(string target)
+    {
+        if (!System.IO.Directory.Exists(target))
+        {
+            return false;
+        }
+
+        using var storeLock = AcquireLock();
+        if (!System.IO.Directory.Exists(target))
+        {
+            return false;
+        }
+
+        Touch(target);
+        return true;
+    }
+
+    private static void Touch(string directory) => System.IO.Directory.SetLastWriteTimeUtc(directory, DateTime.UtcNow);
 
     private static async Task<StoredPackage> ExistingAsync(string target, string lockPath, string digest, PackagePolicy policy, CancellationToken cancellationToken)
     {
@@ -308,19 +380,5 @@ public sealed class PluginStore
         }
     }
 
-    private FileStream AcquireMutex()
-    {
-        var path = Path.Combine(Root, MutexFileName);
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            }
-            catch (IOException) when (attempt < 200)
-            {
-                Thread.Sleep(50);
-            }
-        }
-    }
+    private StoreLock AcquireLock() => StoreLock.Acquire(Root);
 }

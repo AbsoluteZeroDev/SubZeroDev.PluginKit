@@ -60,12 +60,14 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: node/package-lock.json
+      # The .NET SDK builds the Windows job helper and, on every OS, the store driver the store-lock tests
+      # run against Node.
       - uses: actions/setup-dotnet@v4
-        if: runner.os == 'Windows'
         with:
           global-json-file: global.json
       - run: npm ci
       - run: npm run build
+      - run: npm run build:store-driver
       # The job helper for both Windows architectures, with NativeAOT (the x64 runner cross-compiles
       # arm64), and the argv echo fixture the job tests run.
       - run: npm run build:helper -- --rid win-x64 --rid win-arm64 --argv-echo

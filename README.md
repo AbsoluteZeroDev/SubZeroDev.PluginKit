@@ -45,6 +45,11 @@ The lifecycle is Discover, Validate, Resolve, Activate, Invoke, Deactivate and I
 - **Invocation is a process boundary.** Argument vectors are built without a shell, secrets travel only by
   environment variable, stdout must hold exactly one schema-valid envelope, and timeouts and cancellation
   map to exit codes 124 and 130.
+- **A store can be shared.** Hosts in several processes, .NET and Node alike, may use one store at once:
+  each takes the store lock, an owner file naming its process, before it writes, and breaks a lock left by a
+  process on the same machine that has died. A host built on PluginKit 0.2.0 or earlier takes only the old
+  `.store.lock` file, which does not exclude newer hosts on Linux or macOS, so it must not share a store
+  with a newer host.
 
 ## Authoring
 
