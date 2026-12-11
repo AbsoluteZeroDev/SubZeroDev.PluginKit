@@ -14,8 +14,14 @@ const output = execFileSync(process.execPath, [npm, 'pack', '--dry-run', '--json
   encoding: 'utf8',
   stdio: ['ignore', 'pipe', 'inherit'],
 });
-const start = output.search(/^\[\s*$/m);
-const [report] = JSON.parse(output.slice(start));
+// The report is the JSON array from a line holding only "[" to a line holding only "]"; anything a lifecycle
+// script prints around it is skipped.
+const json = output.match(/^\[\s*$[\s\S]*^\]\s*$/m);
+if (!json) {
+  console.error(`npm pack --dry-run --json printed no JSON report:\n${output}`);
+  process.exit(1);
+}
+const [report] = JSON.parse(json[0]);
 const files = new Set(report.files.map((file) => file.path));
 
 const allowed = /^(package\.json|LICENSE|README\.md|dist\/.+\.(js|d\.ts))$/;
