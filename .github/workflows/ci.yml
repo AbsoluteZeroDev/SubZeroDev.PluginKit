@@ -60,7 +60,18 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: node/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        if: runner.os == 'Windows'
+        with:
+          global-json-file: global.json
       - run: npm ci
       - run: npm run build
+      # The job helper, with NativeAOT, and the argv echo fixture the job tests run.
+      - run: npm run build:helper -- --rid win-x64 --argv-echo
+        if: runner.os == 'Windows'
+      # Whether this runner cross-compiles the arm64 helper (S8.1); the host falls back to x64 when it does not.
+      - run: npm run build:helper -- --rid win-arm64
+        if: runner.os == 'Windows'
+        continue-on-error: true
       - run: npm test
       - run: npm run check:pack

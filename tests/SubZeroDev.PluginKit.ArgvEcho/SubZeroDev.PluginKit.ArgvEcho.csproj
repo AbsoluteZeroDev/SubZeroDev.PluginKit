@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A test fixture for the Node job tests (node/test/job.test.mjs): it prints the arguments it received as
+    parsed by the Microsoft C runtime (the apphost's wmain) and, on Windows, by CommandLineToArgvW.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>argv-echo</AssemblyName>
+    <RootNamespace>SubZeroDev.PluginKit.ArgvEcho</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+  </PropertyGroup>
+</Project>

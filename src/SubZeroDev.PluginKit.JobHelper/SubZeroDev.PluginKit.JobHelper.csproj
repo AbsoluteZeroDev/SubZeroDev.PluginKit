@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Windows job helper the Node host ships (design/20-contract.md, "The job helper"): it runs one plugin
+    process tree inside a Job Object that kills its members when its last handle closes. Published with
+    NativeAOT into the npm package under node/dist/host/bin/win-<arch>/; never a NuGet package.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>subzerodev-plugin-job</AssemblyName>
+    <RootNamespace>SubZeroDev.PluginKit.JobHelper</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <StackTraceSupport>false</StackTraceSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+  </PropertyGroup>
+</Project>
