@@ -87,7 +87,7 @@ Acceptance:
 Out of scope: the invoker's envelope handling; publishing the helper (S14).
 
 ## S9 — The shared store lock
-Status: todo
+Status: done
 Delivers: as an operator, I can run .NET and Node hosts against one store at the same time without corrupting it.
 Touches: `host/store-lock`, the .NET `PluginStore`, a .NET cross-host test driver, CI
 Depends on: none

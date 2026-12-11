@@ -376,13 +376,15 @@ UTF-8 JSON, one object, one `\n`: `{"ownerVersion":1,"pid":N,"host":"…","token
   in .NET), compared case-insensitively; `token`: 32 lowercase hex characters, random per acquisition;
   `acquiredAt`: a contract timestamp (UTC, `Z`).
 - Placed by writing and flushing `.store.owner.<token>.tmp`, then linking it to `.store.owner` without
-  replacing (Node `fs.link`; .NET `File.Move` with `overwrite: false`), then deleting the temporary file. It is
+  replacing (Node `fs.link`; .NET `link(2)` on Unix, where `File.Move` checks and then renames, and
+  `File.Move` with `overwrite: false` on Windows), then deleting the temporary file. It is
   complete whenever it exists, exists exactly while a process holds the store lock, and is deleted by its
   owner or by a breaker under `.store.owner.break`.
 - Readers open it with read, write and delete sharing.
 - A file that is unreadable, not JSON, or of another `ownerVersion` is never judged stale: the store is busy.
 - `.store.owner.break` holds the same object for the breaking process, is placed the same way, and lives
-  only while it breaks. It is stale by the same rule as the owner file, never by age.
+  only while it breaks. It is stale by the same rule as the owner file, never by age, and a stale one is
+  broken the same way under `.store.owner.break.break`, to a depth of four.
 
 ### `staging/<host>-<pid>-<token>/`
 

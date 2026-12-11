@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A test driver for the Node store-lock tests (node/test/store-lock.test.mjs): it takes, holds and
+    contends for a store's lock as the .NET host does, commits a lock, and dies on request, so the Node
+    tests can run .NET and Node hosts against one store from separate processes.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>SubZeroDev.PluginKit.StoreDriver</RootNamespace>
+    <NoWarn>$(NoWarn);CA1515;CA1303</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SubZeroDev.PluginKit.Hosting/SubZeroDev.PluginKit.Hosting.csproj" />
+  </ItemGroup>
+</Project>

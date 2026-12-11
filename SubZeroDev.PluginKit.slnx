@@ -8,6 +8,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/SubZeroDev.PluginKit.ArgvEcho/SubZeroDev.PluginKit.ArgvEcho.csproj" />
     <Project Path="tests/SubZeroDev.PluginKit.FixturePlugin/SubZeroDev.PluginKit.FixturePlugin.csproj" />
+    <Project Path="tests/SubZeroDev.PluginKit.StoreDriver/SubZeroDev.PluginKit.StoreDriver.csproj" />
     <Project Path="tests/SubZeroDev.PluginKit.Tests/SubZeroDev.PluginKit.Tests.csproj" />
   </Folder>
 </Solution>

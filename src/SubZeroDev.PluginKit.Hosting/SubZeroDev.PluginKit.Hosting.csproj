@@ -10,5 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SubZeroDev.PluginKit.Tests" />
+    <InternalsVisibleTo Include="SubZeroDev.PluginKit.StoreDriver" />
   </ItemGroup>
 </Project>
