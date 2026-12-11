@@ -81,16 +81,23 @@ function startWindows(options: JobOptions): Job {
   try {
     rmSync(statusPath, { force: true });
     writeFileSync(specPath, JSON.stringify({
-      specVersion: 1, hostPid: process.pid, argv: options.argv, cwd: options.cwd, status: statusPath,
+      specVersion: 1, hostPid: process.pid, argv: options.argv, cwd: options.cwd, env: Object.keys(options.env), status: statusPath,
     }));
   } catch (error) {
     const { errno, code, message } = error as NodeJS.ErrnoException;
     return failed('helper', Math.abs(errno ?? 0), `the job spec could not be written: ${code ?? message}`);
   }
 
-  const child = spawn(helper, [specPath], {
-    cwd: options.runDirectory, env: { ...options.env }, stdio: 'pipe', windowsHide: true,
-  });
+  let child: ChildProcess;
+  try {
+    child = spawn(helper, [specPath], {
+      cwd: options.runDirectory, env: { ...options.env }, stdio: 'pipe', windowsHide: true,
+    });
+  } catch (error) {
+    // spawn throws at once on an argument it refuses, such as a value holding NUL.
+    rmSync(specPath, { force: true });
+    return failed('helper', 0, `the job helper could not be started: ${(error as NodeJS.ErrnoException).code ?? String(error)}`);
+  }
   const exit = settle(child, (code) => {
     const status = readStatus(statusPath);
     rmSync(specPath, { force: true });
@@ -98,7 +105,10 @@ function startWindows(options: JobOptions): Job {
     if (status === undefined) return failure('helper', 0, 'the job helper ended without reporting');
     if (status.stage === 'started') return { started: true, pid: status.pid, exitCode: (code ?? 1) | 0 };
     return failure(status.stage, status.error, `the job helper failed at stage ${status.stage} with Windows error ${status.error}`);
-  }, (error) => failure('helper', error.errno ?? 0, `the job helper could not be started: ${error.code ?? error.message}`));
+  }, (error) => {
+    rmSync(specPath, { force: true });
+    return failure('helper', Math.abs(error.errno ?? 0), `the job helper could not be started: ${error.code ?? error.message}`);
+  });
 
   const kill = () => {
     // The helper holds the only handle to the job: terminating it closes the job, which ends the tree.
@@ -112,7 +122,13 @@ function startPosix(options: JobOptions): Job {
   if (file === undefined) return failed('spawn', 0, 'the argument vector is empty');
   // detached: a new session and process group, so the group can be killed whole and a terminal's Ctrl-C
   // reaches the host, not the plugin.
-  const child = spawn(file, args, { cwd: options.cwd, env: { ...options.env }, stdio: 'pipe', detached: true });
+  let child: ChildProcess;
+  try {
+    child = spawn(file, args, { cwd: options.cwd, env: { ...options.env }, stdio: 'pipe', detached: true });
+  } catch (error) {
+    // spawn throws at once on an argument it refuses, such as one holding NUL.
+    return failed('spawn', 0, `the plugin could not be started: ${(error as NodeJS.ErrnoException).code ?? String(error)}`);
+  }
   const pid = child.pid;
   const killGroup = () => {
     if (pid === undefined) return;

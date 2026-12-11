@@ -4,8 +4,8 @@ using System.Text.Json;
 
 namespace SubZeroDev.PluginKit.JobHelper;
 
-/// <summary>The job spec: <c>{"specVersion":1,"hostPid":N,"argv":[…],"cwd":"…","status":"…"}</c>.</summary>
-internal sealed record JobSpec(uint HostPid, IReadOnlyList<string> Argv, string WorkingDirectory)
+/// <summary>The job spec: <c>{"specVersion":1,"hostPid":N,"argv":[…],"cwd":"…","env":["…"],"status":"…"}</c>.</summary>
+internal sealed record JobSpec(uint HostPid, IReadOnlyList<string> Argv, string WorkingDirectory, string EnvironmentBlock)
 {
     public readonly record struct ReadResult(JobSpec? Spec, string? StatusPath);
 
@@ -57,12 +57,13 @@ internal sealed record JobSpec(uint HostPid, IReadOnlyList<string> Argv, string 
                 && hostElement.TryGetUInt32(out var pid) ? pid : 0;
             var cwd = Text(root, "cwd");
             var argv = Arguments(root);
-            if (version != 1 || hostPid == 0 || cwd is null || !Path.IsPathFullyQualified(cwd) || argv is null)
+            var environment = ReadEnvironment(root);
+            if (version != 1 || hostPid == 0 || cwd is null || !Path.IsPathFullyQualified(cwd) || argv is null || environment is null)
             {
                 return new ReadResult(null, status);
             }
 
-            return new ReadResult(new JobSpec(hostPid, argv, cwd), status);
+            return new ReadResult(new JobSpec(hostPid, argv, cwd, environment), status);
         }
     }
 
@@ -92,6 +93,47 @@ internal sealed record JobSpec(uint HostPid, IReadOnlyList<string> Argv, string 
 
         // argv[0] is the executable: an absolute path, with no quote to end the quoted program name early.
         return Path.IsPathFullyQualified(argv[0]) && !argv[0].Contains('"', StringComparison.Ordinal) ? argv : null;
+    }
+
+    /// <summary>
+    /// The plugin's whole environment as a Unicode environment block: the variables of the helper's own
+    /// environment that <c>env</c> names, and nothing else. The host starts the helper with exactly the
+    /// plugin's variables, but the C runtime that starts it adds variables of its own (PATH, USERPROFILE and
+    /// others): naming them keeps those out. Names only, so no secret value is ever written to the spec.
+    /// The block is sorted by name without regard to case, as CreateProcessW asks.
+    /// </summary>
+    private static string? ReadEnvironment(JsonElement root)
+    {
+        if (!root.TryGetProperty("env", out var element) || element.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var variables = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in element.EnumerateArray())
+        {
+            var name = item.ValueKind == JsonValueKind.String ? Unescape(item.GetRawText()) : null;
+            if (name is null || name.Length == 0 || name.Contains('=', StringComparison.Ordinal) || name.Contains('\0', StringComparison.Ordinal)
+                || variables.ContainsKey(name))
+            {
+                return null;
+            }
+
+            // Looked up the way Windows does, without regard to case; the host's spelling is kept.
+            if (System.Environment.GetEnvironmentVariable(name) is { } value)
+            {
+                variables.Add(name, value);
+            }
+        }
+
+        var block = new StringBuilder();
+        foreach (var (name, value) in variables)
+        {
+            block.Append(name).Append('=').Append(value).Append('\0');
+        }
+
+        // An empty block is two NULs; otherwise the last entry's NUL and one more end it.
+        return block.Append(variables.Count == 0 ? "\0\0" : "\0").ToString();
     }
 
     private static string? Text(JsonElement root, string name) =>

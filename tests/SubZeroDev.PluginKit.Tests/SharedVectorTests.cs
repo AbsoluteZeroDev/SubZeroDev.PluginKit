@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using SubZeroDev.PluginKit.Authoring;
 using SubZeroDev.PluginKit.Hosting.Installation;
+using SubZeroDev.PluginKit.Hosting.Invocation;
 using SubZeroDev.PluginKit.Hosting.Packages;
 using SubZeroDev.PluginKit.Hosting.Policy;
 using SubZeroDev.PluginKit.Hosting.Resolution;
@@ -62,6 +63,12 @@ public sealed class SharedVectorTests
     public static TheoryData<int> CapabilityNameCases() => Indexes("plugin-policy.json", "capabilityNames");
 
     public static TheoryData<int> ResolutionCases() => Indexes("resolution.json", "cases");
+
+    public static TheoryData<int> ValidDurations() => Indexes("durations.json", "valid");
+
+    public static TheoryData<int> MaxDurations() => Indexes("durations.json", "max");
+
+    public static TheoryData<int> InvalidDurations() => Indexes("durations.json", "invalid");
 
     [Theory]
     [MemberData(nameof(ValidVersions))]
@@ -150,6 +157,33 @@ public sealed class SharedVectorTests
         var c = Vectors("date-time.json").GetProperty("cases")[index];
         var text = c.GetProperty("text").GetString()!;
         Assert.True(c.GetProperty("valid").GetBoolean() == DateTimeFormat.IsValid(text), text);
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidDurations))]
+    public void Duration_is_read(int index)
+    {
+        var c = Vectors("durations.json").GetProperty("valid")[index];
+        var text = c.GetProperty("text").GetString()!;
+        Assert.True(EnvelopeValidator.TryParseDuration(text, out var duration), text);
+        Assert.Equal(TimeSpan.FromSeconds(c.GetProperty("seconds").GetInt64()), duration);
+    }
+
+    [Theory]
+    [MemberData(nameof(MaxDurations))]
+    public void Duration_too_long_reads_as_the_longest(int index)
+    {
+        var text = Vectors("durations.json").GetProperty("max")[index].GetString()!;
+        Assert.True(EnvelopeValidator.TryParseDuration(text, out var duration), text);
+        Assert.Equal(TimeSpan.MaxValue, duration);
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidDurations))]
+    public void Duration_is_refused(int index)
+    {
+        var text = Vectors("durations.json").GetProperty("invalid")[index].GetString()!;
+        Assert.False(EnvelopeValidator.TryParseDuration(text, out _), text);
     }
 
     [Theory]

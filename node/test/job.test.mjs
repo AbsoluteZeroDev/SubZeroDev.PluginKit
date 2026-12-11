@@ -174,14 +174,14 @@ describe('the job helper protocol', { skip: posix && 'Windows only' }, () => {
 
   test('a malformed spec fails at stage spec, and the helper writes nothing to its stdio', async () => {
     const statusPath = join(root, 'status.json');
-    const { stdout, stderr } = await runHelper(JSON.stringify({ specVersion: 1, hostPid: process.pid, argv: 'not an array', cwd: root, status: statusPath }));
+    const { stdout, stderr } = await runHelper(JSON.stringify({ specVersion: 1, hostPid: process.pid, argv: 'not an array', cwd: root, env: [], status: statusPath }));
     assert.deepEqual(status(), { statusVersion: 1, stage: 'spec', error: 0 });
     assert.equal(stdout, '');
     assert.equal(stderr, '');
   });
 
   test('an unknown spec version fails at stage spec', async () => {
-    await runHelper(JSON.stringify({ specVersion: 2, hostPid: process.pid, argv: [process.execPath], cwd: root, status: join(root, 'status.json') }));
+    await runHelper(JSON.stringify({ specVersion: 2, hostPid: process.pid, argv: [process.execPath], cwd: root, env: [], status: join(root, 'status.json') }));
     assert.deepEqual(status(), { statusVersion: 1, stage: 'spec', error: 0 });
   });
 
@@ -190,8 +190,26 @@ describe('the job helper protocol', { skip: posix && 'Windows only' }, () => {
     assert.deepEqual(exit, { started: false, stage: 'spec', error: 0, detail: 'the job helper failed at stage spec with Windows error 0' });
   });
 
+  test('a spec without the environment names fails at stage spec', async () => {
+    await runHelper(JSON.stringify({ specVersion: 1, hostPid: process.pid, argv: [process.execPath], cwd: root, status: join(root, 'status.json') }));
+    assert.deepEqual(status(), { statusVersion: 1, stage: 'spec', error: 0 });
+  });
+
+  test('an environment name holding = fails at stage spec', async () => {
+    await runHelper(JSON.stringify({ specVersion: 1, hostPid: process.pid, argv: [process.execPath], cwd: root, env: ['A=B'], status: join(root, 'status.json') }));
+    assert.deepEqual(status(), { statusVersion: 1, stage: 'spec', error: 0 });
+  });
+
+  test('the plugin gets only the variables the host gave, not those the C runtime adds', async () => {
+    const script = "process.stdout.write(JSON.stringify(Object.keys(process.env).sort()))";
+    const job = start([process.execPath, '-e', script], { env: { SystemRoot: process.env.SystemRoot, KEPT: '1' } });
+    const [exit, stdout] = await Promise.all([job.exit, firstLine(job.stdout)]);
+    assert.equal(exit.started, true);
+    assert.deepEqual(JSON.parse(stdout).map((n) => n.toUpperCase()), ['KEPT', 'SYSTEMROOT']);
+  });
+
   test('a host process that cannot be opened fails at stage host', async () => {
-    await runHelper(JSON.stringify({ specVersion: 1, hostPid: 4_294_967_292, argv: [process.execPath], cwd: root, status: join(root, 'status.json') }));
+    await runHelper(JSON.stringify({ specVersion: 1, hostPid: 4_294_967_292, argv: [process.execPath], cwd: root, env: [], status: join(root, 'status.json') }));
     assert.equal(status().stage, 'host');
     assert.notEqual(status().error, 0);
   });

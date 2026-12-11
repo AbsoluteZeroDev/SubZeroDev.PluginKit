@@ -51,9 +51,10 @@ internal static unsafe partial class Native
 
     /// <summary>
     /// Starts the plugin with the job in its attribute list, so it is created inside the job and never runs,
-    /// or waits suspended, outside it. It inherits the helper's standard handles and nothing else.
+    /// or waits suspended, outside it. It inherits the helper's standard handles and nothing else, and its
+    /// environment is <paramref name="environmentBlock"/>, not the helper's.
     /// </summary>
-    public static IntPtr StartInJob(IntPtr job, string commandLine, string workingDirectory, out int processId, out int error)
+    public static IntPtr StartInJob(IntPtr job, string commandLine, string workingDirectory, string environmentBlock, out int processId, out int error)
     {
         processId = 0;
         var handles = stackalloc IntPtr[3];
@@ -114,11 +115,12 @@ internal static unsafe partial class Native
             ProcessInformation information;
             fixed (char* linePointer = line)
             fixed (char* directory = workingDirectory)
+            fixed (char* environment = environmentBlock)
             {
                 if (!CreateProcessW(
                         null, linePointer, IntPtr.Zero, IntPtr.Zero, count > 0,
                         ExtendedStartupInfoPresent | CreateUnicodeEnvironment | CreateNoWindow,
-                        IntPtr.Zero, directory, &startup, &information))
+                        (IntPtr)environment, directory, &startup, &information))
                 {
                     error = LastError;
                     return IntPtr.Zero;

@@ -45,7 +45,7 @@ internal static class Program
                 return HelperFailed;
             }
 
-            var process = Native.StartInJob(job, CommandLine.Build(spec.Argv), spec.WorkingDirectory, out var processId, out var spawnError);
+            var process = Native.StartInJob(job, CommandLine.Build(spec.Argv), spec.WorkingDirectory, spec.EnvironmentBlock, out var processId, out var spawnError);
             if (process == IntPtr.Zero)
             {
                 Report(statusPath, Failure("spawn", spawnError));

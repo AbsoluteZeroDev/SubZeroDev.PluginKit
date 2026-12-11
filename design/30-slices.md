@@ -126,7 +126,7 @@ Acceptance:
 Out of scope: the lifecycle that calls them.
 
 ## S12 — The process invoker
-Status: todo
+Status: done
 Delivers: as a Node host, I invoke a plugin command and get the same result the .NET invoker gives.
 Touches: `host/invoker`
 Depends on: S8
