@@ -1,8 +1,8 @@
-// Checks what `npm pack` puts in the tarball: package.json, the licence, an optional README and the built
-// JavaScript with its type declarations, and nothing else. Every export the package declares must be there.
+// Checks what `npm pack` puts in the tarball: package.json, the licence, an optional README, the built
+// JavaScript with its type declarations and the Windows job helper for each architecture, and nothing else. Every export the package declares must be there.
 // Run it as `npm run check:pack`, which builds first (prepack) and tells the script where npm is.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const npm = process.env.npm_execpath;
 if (!npm) {
@@ -24,7 +24,7 @@ if (!json) {
 const [report] = JSON.parse(json[0]);
 const files = new Set(report.files.map((file) => file.path));
 
-const allowed = /^(package\.json|LICENSE|README\.md|dist\/.+\.(js|d\.ts))$/;
+const allowed = /^(package\.json|LICENSE|README\.md|dist\/.+\.(js|d\.ts)|dist\/host\/bin\/win-(x64|arm64)\/subzerodev-plugin-job\.exe)$/;
 const problems = [...files].filter((path) => !allowed.test(path)).map((path) => `unexpected file ${path}`);
 
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -37,6 +37,12 @@ collect(manifest.exports);
 const required = ['package.json', 'LICENSE', ...targets];
 for (const path of files) {
   if (path.startsWith('dist/') && path.endsWith('.js')) required.push(path.replace(/\.js$/, '.d.ts'));
+}
+// A helper built into dist/ must not be left out of the tarball.
+const bin = new URL('../dist/host/bin/', import.meta.url);
+for (const arch of ['x64', 'arm64']) {
+  const helper = `dist/host/bin/win-${arch}/subzerodev-plugin-job.exe`;
+  if (existsSync(new URL(`win-${arch}/subzerodev-plugin-job.exe`, bin))) required.push(helper);
 }
 for (const path of new Set(required)) {
   if (!files.has(path)) problems.push(`missing file ${path}`);

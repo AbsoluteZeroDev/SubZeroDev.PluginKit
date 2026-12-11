@@ -73,7 +73,7 @@ Acceptance:
 Out of scope: a Node host surface.
 
 ## S8 — Process containment: the job helper and `host/job`
-Status: todo
+Status: done
 Delivers: as a Node host, I can start a process and end it together with everything it started, on Windows the way the .NET host does.
 Touches: the job helper (new C# NativeAOT project), `host/job`, `node/scripts/check-pack.mjs`, CI
 Depends on: none
