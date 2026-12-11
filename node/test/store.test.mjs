@@ -114,7 +114,7 @@ describe('PluginStore', () => {
     assert.equal(existsSync(join(storeRoot, 'packages')), false);
   });
 
-  test('a source that changes during the copy is not stored', async () => {
+  test('a source that changes after it is verified is not stored', async () => {
     const store = new PluginStore(storeRoot);
     const from = source('P01-release-valid');
     let calls = 0;
@@ -134,6 +134,12 @@ describe('PluginStore', () => {
     assert.equal(stored.directory, undefined);
     assert.equal(existsSync(join(storeRoot, 'packages')), false);
     assert.deepEqual(readdirSync(join(storeRoot, 'staging')), []);
+  });
+
+  test('a cancelled store rejects and leaves nothing behind', async () => {
+    const store = new PluginStore(storeRoot);
+    await assert.rejects(store.store(source('P01-release-valid'), skip, AbortSignal.abort()), { name: 'AbortError' });
+    assert.equal(existsSync(join(storeRoot, 'packages')), false);
   });
 
   test('the first commit writes generation one', async () => {

@@ -9,7 +9,7 @@ import { canonicalSha256Hex, tryParseStrictJson, type JsonValue } from '../json.
 import type { PluginManifest } from '../model.js';
 import { PackageBuilder, PackageModes, type PackageDescriptor, type PackageFile } from '../package.js';
 import { validateContract, type ContractSchemaName } from '../schemas/index.js';
-import { isInside, linkCount, openNoLink } from './files.js';
+import { isInside, isReallyInside, linkCount, openNoLink } from './files.js';
 
 /** Verification outcomes, in the order the profile checks them. */
 export const PackageOutcomes = Object.freeze({
@@ -95,10 +95,11 @@ export const PackageVerifier = Object.freeze({
   linkCount,
 
   async verify(packageDirectory: string, policy: PackagePolicy, signal?: AbortSignal): Promise<PackageVerification> {
+    signal?.throwIfAborted();
     const root = resolve(packageDirectory);
 
     // 1. The descriptor parses and is schema-valid.
-    const descriptorBytes = await readDocument(join(root, PackageBuilder.fileName));
+    const descriptorBytes = await readDocument(join(root, PackageBuilder.fileName), signal);
     const descriptorValue = descriptorBytes === undefined ? undefined : tryParseStrictJson(descriptorBytes);
     if (descriptorBytes === undefined || descriptorValue === undefined) {
       return fail(PackageOutcomes.SchemaInvalid, 'the package descriptor is missing or is not JSON');
@@ -125,8 +126,8 @@ export const PackageVerifier = Object.freeze({
     }
 
     // 10. Manifest and extension parse and are schema-valid.
-    const manifestValue = await readJsonInside(root, descriptor.manifest);
-    const extensionValue = await readJsonInside(root, descriptor.extension);
+    const manifestValue = await readJsonInside(root, descriptor.manifest, signal);
+    const extensionValue = await readJsonInside(root, descriptor.extension, signal);
     if (manifestValue === undefined || extensionValue === undefined) {
       return fail(PackageOutcomes.SchemaInvalid, 'the manifest or extension descriptor is missing or is not JSON');
     }
@@ -281,19 +282,21 @@ async function isFile(path: string): Promise<boolean> {
   }
 }
 
-async function readDocument(path: string): Promise<Uint8Array | undefined> {
+async function readDocument(path: string, signal?: AbortSignal): Promise<Uint8Array | undefined> {
   try {
     const info = await stat(path);
     if (!info.isFile() || info.size > maxDocumentBytes) return undefined;
-    return await readFile(path);
+    return await readFile(path, signal === undefined ? {} : { signal });
   } catch {
+    signal?.throwIfAborted();
     return undefined;
   }
 }
 
-async function readJsonInside(root: string, relativePath: string): Promise<JsonValue | undefined> {
+async function readJsonInside(root: string, relativePath: string, signal?: AbortSignal): Promise<JsonValue | undefined> {
   const full = resolve(root, relativePath);
-  if (!isInside(root, full)) return undefined;
-  const bytes = await readDocument(full);
+  // Lexically inside, and inside once a linked parent directory is followed.
+  if (!isInside(root, full) || !await isReallyInside(root, full)) return undefined;
+  const bytes = await readDocument(full, signal);
   return bytes === undefined ? undefined : tryParseStrictJson(bytes);
 }

@@ -1,7 +1,7 @@
 // host/files and host/verifier: package verification (slice S10). The corpus cases and the shared vector
 // are the ones the .NET suite runs.
 import assert from 'node:assert/strict';
-import { cpSync, linkSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, linkSync, mkdirSync, mkdtempSync, renameSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
@@ -111,6 +111,26 @@ describe('a release package', () => {
     const result = await PackageVerifier.verify(source, skip);
     assert.equal(result.outcome, PackageOutcomes.LinkRefused);
   });
+
+  // A junction on Windows (no privilege needed), a directory symbolic link elsewhere.
+  test('with a linked directory is link-refused', async () => {
+    const source = copyOf('P01-release-valid');
+    const outside = join(root, 'outside-bin');
+    renameSync(join(source, 'bin'), outside);
+    symlinkSync(outside, join(source, 'bin'), 'junction');
+    const result = await PackageVerifier.verify(source, skip);
+    assert.equal(result.outcome, PackageOutcomes.LinkRefused);
+    assert.equal(result.detail, 'bin is a link');
+  });
+});
+
+describe('a cancelled verification', () => {
+  test('rejects with the signal\'s reason', async () => {
+    for (const name of ['P01-release-valid', 'P02-development-valid']) {
+      await assert.rejects(PackageVerifier.verify(packagePath(name), { allowDevelopment: true, skipSignature: true }, AbortSignal.abort()),
+        { name: 'AbortError' }, name);
+    }
+  });
 });
 
 describe('PackageFiles', () => {
@@ -141,5 +161,17 @@ describe('PackageFiles', () => {
     await refuse('plugin.json', 1 << 20, 'plugin.json no longer matches its descriptor entry');
     unlinkSync(join(source, 'plugin.json'));
     await refuse('plugin.json', 1 << 20, 'plugin.json is missing or is a link');
+  });
+
+  test('read refuses a file reached through a linked directory', async () => {
+    const source = copyOf('P02-development-valid');
+    const d = JSON.parse(readFileSync(join(source, 'plugin-package.json'), 'utf8'));
+    const outside = join(root, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'secret.txt'), 'secret');
+    symlinkSync(outside, join(source, 'sub'), 'junction');
+    await assert.rejects(PackageFiles.read(source, d, 'sub/secret.txt', 1 << 20),
+      (e) => e instanceof PackageFileError && e.message === 'sub/secret.txt resolves outside the package');
+    assert.equal(Buffer.from(await PackageFiles.read(source, d, 'bin/report-tools', 1 << 20)).length > 0, true);
   });
 });

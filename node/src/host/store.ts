@@ -205,15 +205,20 @@ export const PluginLocks = Object.freeze({
   },
 });
 
-// Retries an operation a moment's sharing conflict on Windows can fail, as .NET's StoreLock.Retry does.
-async function retry<T>(action: () => Promise<T>): Promise<T> {
+// Retries an operation a moment's sharing conflict on Windows can fail, as .NET's StoreLock.Retry does. On
+// POSIX those codes mean a real permission error, so it is not retried there.
+async function retry<T>(action: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   const started = performance.now();
   for (;;) {
     try {
       return await action();
     } catch (error) {
-      if (!transientCodes.has(errorCode(error) ?? '') || performance.now() - started >= retryBudgetMs) throw error;
+      if (process.platform !== 'win32' || !transientCodes.has(errorCode(error) ?? '')
+        || performance.now() - started >= retryBudgetMs) {
+        throw error;
+      }
     }
+    signal?.throwIfAborted();
     await delay(retryMs);
   }
 }
@@ -358,7 +363,7 @@ export class PluginStore {
         // Under the lock: a prune removes empty version and id directories.
         await mkdir(dirname(target), { recursive: true });
         if (!await exists(target)) {
-          await retry(() => rename(staging, target));
+          await retry(() => rename(staging, target), signal);
           return true;
         }
         await touch(target);

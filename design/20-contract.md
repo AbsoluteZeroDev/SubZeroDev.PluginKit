@@ -184,7 +184,9 @@ Where the Node store differs from .NET:
   case. Both ignore members they do not know, `isDevelopment` included, and default a missing
   `lockVersion` to 1, `generation` to 0 and the lists to empty.
 - On Windows, Node retries the rename that places a staged package on a sharing error (`EPERM`, `EACCES`,
-  `EBUSY`) within the 10 s budget; .NET's `Directory.Move` does not retry.
+  `EBUSY`) within the 10 s budget; .NET's `Directory.Move` does not retry. On POSIX, Node retries neither
+  rename, because those codes are real permission errors there; .NET retries the lock rename on any
+  `IOException`.
 - `serialize` escapes a lone surrogate as its own `\uXXXX`, one UTF-16 unit at a time. The shared lock
   vector does not cover lone surrogates, so .NET may differ there.
 
@@ -227,8 +229,11 @@ const PackageDiscovery: { scan(directory: string): readonly { readonly directory
 ```
 
 `PackageVerifier.linkCount` stays public in Node on every platform; .NET exposes its counterpart only on
-Windows. When several files are unlisted, Node names the first in ordinal order, while .NET names the first
-the directory walk returns; on Linux that order is the file system's. `PackageDiscovery` comes with the
+Windows. Both walk the package as a stack of directories, each listed in the order the file system returns,
+so when several files are unlisted the one named can differ between file systems. Node's `PackageFiles.read`
+and its manifest and extension reads also refuse a path whose parent directories, once links and junctions
+are followed, leave the package (`{path} resolves outside the package`); .NET checks the path only
+lexically. `PackageDiscovery` comes with the
 lifecycle (S13).
 
 ### Policy and resolution

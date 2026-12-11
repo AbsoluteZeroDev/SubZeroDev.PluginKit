@@ -66,7 +66,7 @@ public sealed class PluginStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task A_source_that_changes_during_the_copy_is_not_stored()
+    public async Task A_source_that_changes_after_it_is_verified_is_not_stored()
     {
         var store = new PluginStore(StoreRoot);
         var source = Source("P01-release-valid");
