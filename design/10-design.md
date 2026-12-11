@@ -37,17 +37,20 @@ milliseconds, a `CancellationToken` an `AbortSignal`, a `JsonElement` a parsed J
 - **Host description** (`hostId`, `hostApi`, `profile`, `allowPrerelease`, `points`). Supplied by the
   application; in memory only.
 - **Lock** (`lockVersion` 1, `generation`, `hostId`, `plugins`). Persisted as `plugins.lock.json` in the
-  store root. Owned by the store. Identity: the store root. `generation` starts at 0 when no file exists and
-  rises by exactly one per commit. Entries are sorted by plugin id, ordinal.
+  store root. Owned by the store. Identity: the store root. With no file the generation is 0; the first
+  commit writes 1, as in .NET, and each commit after it rises by exactly one. Entries are sorted by plugin
+  id, ordinal.
 - **Lock entry** (`id`, `version`, `contentDigest`, `mode`, `path`, `runtime?`, `grantedCapabilities`,
   `grantedSecrets`). Identity: `id`; one entry per plugin. `path` is store-relative with `/` for a release
   package and the absolute source directory for a development package. `isDevelopment` is derived from
   `mode`.
 - **Stored package**. A release package copied to `packages/<id>/<version>/<contentDigest>/` under the
   store root, its files read-only, never changed after the rename that places it. Removed only by prune,
-  and only when no lock entry names it.
+  and only when no lock entry names it and it is older than the prune grace period (one hour).
 - **Store owner** (`pid`, `host`, `token`, `acquiredAt`). New. Persisted as `.store.owner` while one process
   holds the store lock, deleted when it lets go. See *Concurrency and ordering*.
+- **Staging directory**. `staging/<host>-<pid>-<token>/` under the store root, one per copy in progress. Its
+  name is its owner, so prune removes only one whose process is gone from this host.
 - **Package verification** (`outcome`, `detail?`, `contentDigest?`, `descriptor?`, `manifest?`,
   `extension?`, `skippedChecks`). Derived from a package directory on every read; never persisted.
   `contentDigest` is the canonical-JSON SHA-256 of the package descriptor.
@@ -63,7 +66,8 @@ milliseconds, a `CancellationToken` an `AbortSignal`, a `JsonElement` a parsed J
 - **Run directory**. `<workRoot>/<32 hex>/` with `work`, `tmp`, `output`, `cache` and `input.json`, made for
   one invocation. `work`, `tmp` and `input.json` are deleted after it; `output` and `cache` are kept, as in .NET.
 - **Job spec and job status** (Windows only, new). Two small JSON files in the run directory that carry the
-  argument vector to the job helper and its start report back. Deleted with the run directory's transient parts.
+  argument vector to the job helper and its start report back. Deleted with the run directory's transient
+  parts. The plugin can reach them; tampering only changes how its own start is reported.
 - **Resolution candidate, outcome and result**; **policy request, decision and grant**. Pure values, in memory.
 
 ## Module boundaries
@@ -109,9 +113,11 @@ Outside `node/`, two parts change:
 ## Control flow
 
 **Install** (`install(sourceDirectory)`). The store verifies the source with the package policy. A
-development package is recorded by its absolute path; a release package is copied file by file into a
+development package is recorded by its absolute path; a release package is copied file by file into its own
 staging directory, verified again there, marked read-only, and renamed into place under the store lock (or,
-when another process placed the same digest first, the existing copy is verified and used). The host reads
+when another process placed the same digest first, the existing copy is verified, and its modification time
+is refreshed under the store lock so prune keeps it while the install commits). On Windows the rename is
+retried on `EPERM` and `EBUSY`, which antivirus scanners cause; .NET does not retry it. The host reads
 the committed lock, refuses one written for another host, verifies every other locked plugin, resolves the
 others plus the newcomer with the others pinned, evaluates policy, selects a runtime, and commits a lock one
 generation higher under the store lock. The running host's slots do not change.
@@ -128,21 +134,38 @@ Active and the contribution an enabled command. Outside the gate the invoker val
 granted secrets, resolves the entrypoint, picks the timeout, makes the run directory, binds the argument
 vector and builds an environment from the allowlist. It then starts the process:
 
-- **Windows**: the job helper starts with the plugin's environment and a job spec. It creates a Job Object
-  that kills its members when its last handle closes, starts the plugin suspended with the helper's standard
-  handles, assigns it to the job, records `started` in the job status, resumes it and waits. When the plugin
-  exits, the helper closes the job, which ends anything the plugin left running, and exits with the plugin's
-  exit code. To stop the plugin, the host terminates the helper, and the closing job ends the whole tree.
-- **POSIX**: the plugin starts in its own process group. On cancellation it gets SIGINT, then five seconds,
-  then SIGKILL to the group. A timeout sends SIGKILL to the group at once.
+- **Windows**: the host starts the job helper with the plugin's environment, a job spec, `windowsHide`, and
+  not detached. The helper opens the host's process (its parent, named in the spec) for `SYNCHRONIZE`, creates
+  a Job Object that kills its members when its last handle closes, and holds that handle alone, not
+  inheritable. It starts the plugin with the job in the process's attribute list
+  (`PROC_THREAD_ATTRIBUTE_JOB_LIST`, Windows 10 and later), so the plugin is born inside the job and no
+  window exists in which it runs, or waits suspended, outside it. The plugin inherits the helper's standard
+  handles; the helper writes nothing to them. It records `started` in the job status and waits for the
+  plugin or the host, whichever ends first. When the plugin exits, the helper closes the job, which ends
+  anything the plugin left running, and exits with the plugin's exit code. When the host dies, the helper
+  closes the job and exits. To stop the plugin, the host terminates the helper; its handle closes and the
+  job ends the whole tree.
+- **POSIX**: the plugin starts in its own process group (a new session, so a terminal's Ctrl-C reaches the
+  host, not the plugin; the host decides). On cancellation the plugin's own process gets SIGINT, as in .NET,
+  then five seconds, then SIGKILL to the group. A timeout sends SIGKILL to the group at once. When the plugin
+  exits by itself, the group is sent SIGKILL too, so nothing it left running outlives it and holds its pipes
+  open; this matches what the job does on Windows, and is stricter than .NET on POSIX, which ends nothing
+  after a normal exit. A plugin killed by a signal reports `128 + n` as its exit code, as .NET does; on
+  Windows the exit code is read as a signed 32-bit integer, as .NET does.
 
 Stdout is read up to 4 MiB and stderr's last 64 KiB are kept. The result is interpreted in the .NET order:
 timed out, cancelled and killed, truncated, blank, not one strict JSON document, then the envelope checks.
-Work and temporary directories are removed; output and cache are kept.
+The exit codes 124 (timed out) and 130 (cancelled) are the result's, set by the invoker, not read from the
+process. Work and temporary directories are removed in a `finally` that begins when the run directory is
+made, so a refusal after that point removes them too. .NET makes the run directory before its `try` and
+leaves it behind on such a refusal; S12 fixes the .NET invoker to match.
 
 **Deactivate and dispose**. Deactivation targets one plugin and every Active plugin that requires it (or all
 of them), in reverse activation order, aborts their in-flight invocations and waits for them to drain.
-Dispose deactivates everything and releases the gate, as .NET's `DisposeAsync` does.
+Dispose deactivates everything and closes the gate, as .NET's `DisposeAsync` does; any later call, a second
+dispose included, throws, as .NET's disposed semaphore does. `start` runs the four phases in order, each of
+which is also public (`discover`, `validate`, `resolve`, `activate`), as in .NET; `discover` refuses while any
+plugin is Active.
 
 ## Distribution
 
@@ -151,10 +174,12 @@ Dispose deactivates everything and releases the gate, as .NET's `DisposeAsync` d
   npm trusted publishing with provenance. No new package, no new owner setup.
 - **First use**: `npm install @subzerodevelopment/plugin-kit`, then import from the `host` subpath. Node 22
   or later, ESM only, Ajv the only runtime dependency. Nothing is compiled or downloaded on install.
-- **The job helper**: two prebuilt executables in the tarball, one per Windows architecture. The release
-  job builds them on a Windows runner before packing; CI builds them on Windows for the tests. The host finds
-  the one for `process.arch` beside its own modules; an application may point at another copy. On POSIX
-  nothing native ships or runs.
+- **The job helper**: prebuilt executables in the tarball under `dist/host/bin/win-<arch>/`. win-x64 always
+  ships. win-arm64 ships if the x64 Windows runner can cross-compile it with NativeAOT (S8 finds out);
+  otherwise the host on Windows arm64 runs the x64 helper, which Windows 11 on arm64 runs under emulation
+  with Job Objects intact. The release job builds them on a Windows runner before packing; CI builds them on
+  Windows for the tests. The host finds the one for `process.arch` beside its own modules, falling back to
+  x64; an application may point at another copy. On POSIX nothing native ships or runs.
 - **Upgrade**: a new kit version. The lock file format does not change (`lockVersion` 1), so a store written
   by an older host of either language is read as is. A host older than this design does not take the new
   `.store.owner` lock; running one beside a newer host on the same store is unsupported, and the README says so.
@@ -166,52 +191,73 @@ Dispose deactivates everything and releases the gate, as .NET's `DisposeAsync` d
 | Boundary | What fails | Detected by | What the host does | What the caller sees |
 | --- | --- | --- | --- | --- |
 | Package directory | Missing, malformed, tampered, linked, unlisted or oversized files | The verifier's checks, in the .NET order | Refuses the package; nothing is copied or committed | The verifier outcome and detail, as the reason on the slot or install result |
-| Hard links | A listed file with more than one link | `nlink` from `lstat`, on every platform | `link-refused` | Stricter than .NET on POSIX, where .NET counts no links; recorded as a decision |
+| Hard links | A listed file with more than one link | `nlink` from `fstat` on the file as opened for hashing, in the digest phase, on every platform, so the check and the read are one file | `link-refused`, at the point in the check order where .NET reports it | Stricter than .NET on POSIX, where .NET counts no links; recorded as a decision |
 | Reparse points | A Windows reparse point that is neither a symbolic link nor a junction (a cloud placeholder, say) | Not detectable from Node without native code | Treated as a regular file and hashed; a placeholder that cannot be read fails as `digest-mismatch` | Weaker than .NET, which refuses every reparse point; listed under Open questions |
-| Store copy | The source changes during the copy; the process dies mid-copy | Re-verifying the staged copy; an orphan staging directory | Deletes the staging copy; prune removes orphans | `digest-mismatch: the package changed while it was being copied` |
-| Store lock | Another process holds it | `.store.lock` refused (Windows) or `.store.owner` exists | Retries every 50 ms, 200 times | `StoreBusyError`, retryable, naming the owner it read |
+| Store copy | The source changes during the copy; the process dies mid-copy | Re-verifying the staged copy; a staging directory whose owner process is gone | Deletes the staging copy; prune removes a dead owner's staging directory, never a live one's | `digest-mismatch: the package changed while it was being copied` |
+| Store prune | Another host has placed a package and not yet committed the lock that names it | The package directory is younger than the grace period | Prune leaves it | Nothing |
+| Store lock | Another process holds it | `.store.lock` refused (Windows), or `.store.owner` exists or is being deleted (`EEXIST`, `EPERM`, `EACCES`, `EBUSY`) | Retries every 50 ms for at most 10 s in all, releasing `.store.lock` between attempts | `StoreBusyError`, retryable, naming the owner it read |
 | Store lock | The owner died without letting go | `.store.owner` names this machine and a process that is not running | Breaks the stale lock under a break lock, then retries | Nothing, unless the break itself times out |
-| Store lock | The owner is on another machine, or its pid was reused | Its host name differs, or the pid is alive | Never breaks it; fails closed | `StoreBusyError`; the owner file must be removed by hand |
+| Store lock | The owner is on another machine, or its pid was reused by a live process | Its host name differs, or the pid is alive | Never breaks it; fails closed | `StoreBusyError`; the owner file must be removed by hand |
 | Lock commit | Another process committed first | Generation is not committed + 1 | Writes nothing | `LockConflictError`; the caller reads again and retries |
 | Lock commit | The process dies mid-write | The temp file, which is never the lock | The old lock stands; prune leaves the temp file (as in .NET) | Nothing |
-| Lock commit | The rename meets a reader holding the lock file without delete sharing (.NET reads with read sharing only) | `EPERM`, `EACCES` or `EBUSY` from the rename | Retries the rename within the lock's retry budget | `StoreBusyError` once that runs out |
+| Lock commit | The rename meets a reader holding the lock file without delete sharing (a .NET host before S9, which reads with read sharing only) | `EPERM`, `EACCES` or `EBUSY` from the rename (Node), `UnauthorizedAccessException` or `IOException` (.NET) | Both hosts retry the rename within the lock's retry budget; from S9 every reader of the lock and owner files opens them with read, write and delete sharing | `StoreBusyError` once that runs out |
 | Lock file | Malformed JSON or a schema the reader does not know | Strict parse | Propagates, as .NET does | A `SyntaxError` from `start` or `install` |
 | Job helper | Missing for this architecture, or not executable | Path check before spawn; the spawn error | Never runs the plugin uncontained | `StartFailed`, detail naming the helper |
-| Job helper | Cannot create the job, start the plugin or assign it | The job status records the stage and the Windows error | The helper ends the plugin and exits | `StartFailed`, as .NET's `the process could not be placed in a job object` |
-| Job helper | Ends without writing a status, unasked | No status file | Treats the plugin as never started | `StartFailed: the job helper ended without reporting` |
+| Job helper | Cannot read the spec, open the host process, create the job or start the plugin | The job status records the stage and the Windows error | The helper ends the job, if any, and exits | `StartFailed`, as .NET's `the process could not be placed in a job object` |
+| Job helper | Ends without writing a status, unasked, or cannot write it | No status file | The helper, when it cannot write the status, ends the job first; the host treats the plugin as never started | `StartFailed: the job helper ended without reporting` |
+| Host process | Killed or crashes while a plugin runs | The helper's wait on the host process (Windows); on POSIX nothing | The helper closes the job, ending the tree (Windows). On POSIX the plugin's group outlives a host killed with SIGKILL, as with .NET | Nothing; there is no caller |
 | Job helper | Blocked or quarantined by endpoint protection | The spawn error or no status | As above | `StartFailed`; the README names the helper and how to allow it |
 | Plugin process | Ignores SIGINT; survives SIGKILL; leaves descendants | The grace timer; no exit 10 s after the kill | Kills the group (POSIX) or the job (Windows) | `Cancelled` with exit 130 when killed; `TerminationUnresolved` when it outlives the kill |
 | Plugin output | Too much stdout; noise; a broken envelope | The cap; strict parse; the envelope checks | Never trusts it | `EnvelopeInvalid` with problems, as .NET |
 | Policy | No grant, a development package, a wrong digest, an ungranted capability or secret | The grant policy, in the .NET order | Rejects at activation; refuses at install | The .NET reason strings |
 
-A failed install leaves the stored copy (prune removes it), the old lock, and an unchanged running host. A
-failed invocation leaves its output and cache directories.
+A failed install leaves the stored copy (prune removes it after the grace period), the old lock, and an
+unchanged running host. A failed invocation leaves its output and cache directories.
 
 ## Concurrency and ordering
 
 - **Inside one host.** One asynchronous gate serializes every operation, as .NET's semaphore does. The
   invoker runs outside the gate, so invocations run concurrently with each other; each holds an in-flight
-  count that deactivation waits on. `getData` is synchronous: it reads a slot whose data was assigned before
-  the slot became Active, in the same turn of the event loop, so it never sees a half-activated plugin.
+  count that deactivation waits on. `getData` is synchronous where .NET's waits on the gate: it reads a slot
+  whose data was assigned before the slot became Active, in the same turn of the event loop, so it never sees
+  a half-activated plugin. It is a deliberate difference.
 - **Between processes, on one store.** Any number of .NET and Node hosts, in any mix, may share a store.
   Three things keep them apart:
   1. The **store lock** serializes every write that names a shared path: the lock commit, the final rename
-     of a stored package, and prune. To take it, a process:
-     - on Windows only, opens `.store.lock` and holds it open. A .NET host opens it without sharing, so
-       either side's open fails while the other holds it. This is what keeps out .NET hosts that predate
-       the owner file, on Windows;
-     - then creates `.store.owner` exclusively, writing its pid, host name, a random token and the time.
-       Node cannot hold an exclusive file lock, and .NET's lock is only advisory on POSIX, so an exclusive
-       create is the one primitive both runtimes share on every platform.
+     of a stored package, the refresh of a reused one, and prune. One attempt to take it:
+     - on Windows only, opens `.store.lock` without sharing. A .NET host opens it the same way, so either
+       side's open fails while the other holds it. This is what keeps out .NET hosts that predate the owner
+       file, on Windows;
+     - then places `.store.owner`: it writes its pid, host name, a random token and the time to a temporary
+       file of its own, flushes it, and links it to `.store.owner` without replacing (a hard link in Node,
+       `File.Move` without overwrite in .NET, which is a hard link on POSIX and a no-replace move on
+       Windows), then deletes the temporary file. The owner file is therefore complete whenever it exists.
+       Node cannot hold an exclusive file lock, and .NET's lock is only advisory on POSIX, so a no-replace
+       link is the one primitive both runtimes share on every platform. A store must be on a file system with
+       hard links (NTFS, ext4, APFS and the like).
 
-     Both are retried every 50 ms, 200 times, always in that order, so two takers never hold one each.
-     Releasing deletes the owner file only when it still holds this process's token, then closes
-     `.store.lock`.
-  2. **Stale owners** are broken by exclusively creating `.store.owner.break`, reading the owner file again,
-     and deleting it only if it is still the one judged stale. A break file older than 30 seconds is itself
-     stale and is removed.
+     If the owner file is there, or is being deleted (`EPERM`, `EACCES` or `EBUSY` on Windows), the attempt
+     closes `.store.lock` and waits 50 ms. Attempts stop after 10 seconds in all, so a waiter never holds
+     `.store.lock` while it waits on the owner file, and two takers never hold one each. Releasing deletes
+     the owner file only when it still holds this process's token (retrying a delete that a reader blocks),
+     then closes `.store.lock`. Every reader of the owner and lock files opens them with read, write and
+     delete sharing, so a reader never blocks a release or a commit.
+  2. **Stale owners**: an owner is stale only when it names this host and a process id that is not running.
+     The host name is `gethostname()` in both languages (`os.hostname()` in Node, `Dns.GetHostName()` in .NET),
+     compared case-insensitively. To break one, a process places `.store.owner.break` the same way it places
+     an owner file, with its own pid, host and token; reads the owner file again; deletes it only if it is
+     still the one judged stale; places its own owner file while it still holds the break file; then deletes
+     the break file if it still holds its token. A break file is itself stale only by the same rule (this
+     host, a process that is gone) and is broken the same way; there is no age rule, so two breakers never
+     both judge a live break file stale. A pid reused by a live process keeps an owner alive: the store fails
+     closed and an operator removes the file.
   3. **Lock generations** turn a lost race into a `LockConflictError`, never a lost write: a commit checks,
-     under the store lock, that it is exactly one generation past what is on disk.
+     under the store lock, that it is exactly one generation past what is on disk, the generation of no file
+     being 0.
+  4. **Prune** removes a package directory only when no committed lock entry names it and it is older than
+     the grace period, and a staging directory only when its owner process is gone from this host. Another
+     host's package that is placed but not yet committed, or a copy still in progress, survives it. The .NET
+     prune changes the same way in S9; today it deletes all of `staging/`.
 - **Readers** take no lock: the lock file is only ever replaced by an atomic rename, so a reader sees the old
   file or the new one.
 - **Stored packages** are written only into a fresh staging directory and appear only by rename under the
@@ -226,17 +272,16 @@ failed invocation leaves its output and cache directories.
 | Windows process containment | A NativeAOT job helper in the tarball | Killing the tree with `taskkill /T`: it walks parent ids, misses a process that has broken away or been orphaned, and races a plugin that is still starting children. A native Node addon (N-API) or an FFI library: prebuilt binaries per Node version or architecture, or a compiler on install, and a second runtime dependency. Accepting weaker containment than .NET: the owner ruled it out |
 | How the helper takes its arguments | A job spec file in the run directory; the environment by inheritance | The helper's own command line: Node quotes for the C runtime and .NET parses its arguments by its own rules, and an argument that does not survive both changes what the plugin receives. Secrets in the spec: they would rest on disk |
 | Sharing a store | A new owner file, taken by both languages, beside the legacy `.store.lock` | Keeping `.store.lock` alone: Node can neither open a file without sharing nor take an advisory `flock`, so two Node hosts would not exclude each other. A lock directory made with `mkdir`: the same exclusive create with nowhere to record the owner for stale detection. One host per store: the owner asked for concurrent hosts |
-| Stale owner files | Break only a same-machine owner whose process is gone, under a break lock | Breaking by age: a long prune or a slow disk would lose its lock. Never breaking: one crash would leave the store unusable until someone deletes a file by hand, every time |
+| Stale owner files | Break only a same-machine owner whose process is gone, under a break lock judged by the same rule | Breaking by age, of the owner or of the break file: a long prune or a slow disk would lose its lock, and two breakers could each judge the other's fresh break file stale. Never breaking: one crash would leave the store unusable until someone deletes a file by hand, every time |
+| Placing the owner file | Write a temporary file, then link it into place without replacing | An exclusive create followed by a write: a crash between them leaves an empty owner file that is never stale, and the store is busy for good |
+| The job helper's start | The plugin is created inside the job (`PROC_THREAD_ATTRIBUTE_JOB_LIST`) | Start suspended, assign, resume, as .NET does: a helper that dies between start and assign leaves a suspended process outside any job |
 | Ending a POSIX plugin | SIGINT to the plugin, then SIGKILL to its process group | Walking the process table by parent id, as .NET's tree kill does: Linux and macOS read it differently, and it misses orphans reparented to init, which the group still holds |
 | Hard links | Refused on every platform | Counting them on Windows only, as .NET does: Node reads the link count everywhere at no cost, and a hard link into a stored package is how its bytes change after verification |
 
 ## Open questions
 
-1. **Cross-compiling the arm64 helper.** Whether the GitHub Windows x64 runner can build the win-arm64
-   NativeAOT helper (it needs the ARM64 build tools). S8 settles it; if it cannot, the release needs an
-   arm64 runner, or Windows on arm64 waits.
-2. **Reparse points.** Whether a host needs to refuse Windows reparse points other than symbolic links and
+1. **Reparse points.** Whether a host needs to refuse Windows reparse points other than symbolic links and
    junctions, which Node reports as regular files. If it does, the job helper could answer that too, at the
    cost of a helper call per package file.
-3. **The .NET hard-link gap.** Whether the .NET verifier should count links on POSIX too, so both hosts refuse
+2. **The .NET hard-link gap.** Whether the .NET verifier should count links on POSIX too, so both hosts refuse
    the same packages there. It is a .NET change outside this plan.

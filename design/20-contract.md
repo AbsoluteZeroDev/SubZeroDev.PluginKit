@@ -14,19 +14,23 @@ the .NET member's behaviour is the specification and the Node one must match it.
 1. `host/store`: a lock file on disk is only ever replaced whole, by renaming a fully written and flushed
    temporary file over it. A reader never sees a partial lock.
 2. `host/store`: a committed lock's `generation` is exactly one more than the generation on disk when it was
-   committed, or 0 with no file before it. Otherwise nothing is written and the commit fails with a conflict.
+   committed, where no file is generation 0, so the first commit writes 1. Otherwise nothing is written and
+   the commit fails with a conflict.
 3. `host/store`: a directory under `packages/<id>/<version>/<digest>/` holds exactly the files of a package
-   that verified with that content digest, and nothing writes to it after the rename that placed it.
+   that verified with that content digest, and nothing writes to it after the rename that placed it. Prune
+   removes it only when no committed entry names it and it is older than the grace period; prune removes a
+   staging directory only when its owner process is gone.
 4. `host/store-lock`: at most one process, of either language, holds the store lock of a store at a time,
    on every platform the kit supports.
 5. `host/store-lock`: a process breaks another's owner file only when that file names the same host name
-   and a process id that is not running, and only while it holds the break lock.
+   and a process id that is not running, and only while it holds the break lock. The owner and break files
+   are complete whenever they exist.
 6. `host/store`, `host/lifecycle`: a lock entry is committed only for a package that verified, resolved
    with every other locked plugin, and was allowed by policy.
 7. `host/verifier`: the checks run in the .NET `PackageVerifier` order and the first failure is the outcome;
    the outcome and its detail are the strings the .NET verifier returns for the same package.
 8. `host/verifier`: a listed file that is a symbolic link, a junction or has more than one hard link is
-   refused (`link-refused`), on every platform.
+   refused (`link-refused`), on every platform, at the point in the check order where .NET reports it.
 9. `host/resolver`: given the same candidates, host and pins, the Node resolver returns the same outcomes,
    reasons, disabled contributions and activation order as the .NET resolver.
 10. `host/policy`: `DenyAllPolicy` allows nothing. A grant never yields `elevated-privileges`. Granted
@@ -35,13 +39,14 @@ the .NET member's behaviour is the specification and the Node one must match it.
     before any of them.
 12. `host/lifecycle`: an invocation runs only for an Active plugin and an enabled command contribution; only
     secrets the policy granted reach its environment.
-13. `host/job`: on Windows a plugin process is in a Job Object that kills its members when its last handle
-    closes, before the plugin runs its first instruction. A plugin is never run uncontained.
-14. `host/job`: when the job helper ends, for any reason, every process in the plugin's job has ended or
-    is being ended by the system.
+13. `host/job`: on Windows a plugin process is created inside a Job Object that kills its members when its
+    last handle closes. A plugin is never run, or left suspended, outside it.
+14. `host/job`: when the job helper ends, for any reason, or the host process ends, every process in the
+    plugin's job has ended or is being ended by the system. On POSIX, when a plugin ends, its process group
+    is killed.
 15. `host/invoker`: a plugin's stdout is never read past 4 MiB, nor its stderr kept past the last 64 KiB.
 16. `host/invoker`: an invocation's `work`, `tmp` and `input.json` are removed when it ends, whatever its
-    outcome.
+    outcome, a refusal after the run directory is made included. (The .NET invoker is fixed to match in S12.)
 
 ## Public surface
 
@@ -106,7 +111,7 @@ interface HostInspection {
   readonly plugins: readonly PluginStatus[]; readonly activationOrder: readonly string[];
 }
 interface InstallResult {
-  readonly succeeded: boolean; readonly reason?: string; readonly entry?: LockEntry; readonly generation?: number;
+  readonly succeeded: boolean; readonly reason?: string; readonly entry?: LockEntry; readonly generation: number; // 0 when refused
 }
 interface InvokeOptions {
   readonly configPath?: string; readonly dryRun?: boolean; readonly timeoutMs?: number;
@@ -114,16 +119,21 @@ interface InvokeOptions {
 }
 
 class PluginUnavailableError extends Error { readonly code: 'plugin-unavailable'; }
+class HostDisposedError extends Error { readonly code: 'host-disposed'; }   // .NET: ObjectDisposedException
 
 class PluginHost implements AsyncDisposable {
   constructor(options: PluginHostOptions);
-  start(signal?: AbortSignal): Promise<HostInspection>;
+  start(signal?: AbortSignal): Promise<HostInspection>;       // discover, validate, resolve, activate
+  discover(signal?: AbortSignal): Promise<void>;                // refuses while any plugin is Active
+  validate(signal?: AbortSignal): Promise<void>;
+  resolve(signal?: AbortSignal): Promise<void>;
+  activate(signal?: AbortSignal): Promise<void>;
   invoke(pluginId: string, contributionId: string, input: JsonValue, options?: InvokeOptions): Promise<InvocationResult>;
-  getData(pluginId: string, contributionId: string): JsonValue;
-  deactivate(pluginId?: string): Promise<void>;
+  getData(pluginId: string, contributionId: string): JsonValue; // synchronous; .NET waits on the gate
+  deactivate(pluginId?: string, signal?: AbortSignal): Promise<void>;
   inspect(): HostInspection;
   install(sourceDirectory: string, signal?: AbortSignal): Promise<InstallResult>;
-  uninstall(pluginId: string): Promise<InstallResult>;
+  uninstall(pluginId: string, signal?: AbortSignal): Promise<InstallResult>;
   [Symbol.asyncDispose](): Promise<void>;
 }
 ```
@@ -183,8 +193,10 @@ interface PackageVerification {
   readonly outcome: string; readonly detail?: string; readonly contentDigest?: string;
   readonly descriptor?: JsonValue; readonly manifest?: PluginManifest; readonly extension?: ExtensionDescriptor;
   readonly skippedChecks: readonly string[];
+  readonly isAccepted: boolean;   // outcome is verified or development
 }
-const PackageOutcomes: { readonly Verified: 'verified'; readonly SchemaInvalid: 'schema-invalid';
+const PackageOutcomes: { readonly Verified: 'verified'; readonly Development: 'development';
+  readonly SchemaInvalid: 'schema-invalid';
   readonly DevelopmentRefused: 'development-refused'; readonly DescriptorInvalid: 'descriptor-invalid';
   readonly PathCollision: 'path-collision'; readonly SignatureMissing: 'signature-missing';
   readonly LinkRefused: 'link-refused'; readonly FileMissing: 'file-missing'; readonly UnlistedFile: 'unlisted-file';
@@ -198,7 +210,8 @@ const PackageVerifier: {
 class PackageFileError extends Error { readonly code: 'package-file'; }
 const PackageFiles: {
   resolveInside(root: string, relativePath: string): string;
-  read(root: string, relativePath: string, maxBytes: number, signal?: AbortSignal): Promise<Uint8Array>;
+  read(packageDirectory: string, descriptor: JsonValue, relativePath: string, maxBytes: number,
+       signal?: AbortSignal): Promise<Uint8Array>;   // re-hashes against the descriptor for a release package
 };
 const PackageDiscovery: { scan(directory: string): readonly { readonly directory: string }[] };
 ```
@@ -208,7 +221,7 @@ const PackageDiscovery: { scan(directory: string): readonly { readonly directory
 ```ts
 interface PluginPolicyRequest {
   readonly manifest: PluginManifest; readonly extension: ExtensionDescriptor;
-  readonly contentDigest: string; readonly mode: PackageMode;
+  readonly contentDigest: string; readonly mode: PackageMode; readonly skippedChecks: readonly string[];
 }
 interface PolicyDecision {
   readonly allowed: boolean; readonly reason?: string;
@@ -259,7 +272,7 @@ interface InvocationContext {
   readonly command: PluginCommand; readonly input: JsonValue; readonly workRoot: string;
   readonly configPath?: string; readonly dryRun?: boolean; readonly timeoutMs?: number;
   readonly outputDirectory?: string; readonly cacheDirectory?: string;
-  readonly secrets?: Readonly<Record<string, string>>; readonly runtimeExecutables?: Readonly<Record<string, string>>;
+  readonly secrets?: Readonly<Record<string, string>>;
   readonly inputSchema?: CommandSchema; readonly outputSchema?: CommandSchema; readonly signal?: AbortSignal;
 }
 const InvocationOutcome: { readonly Completed: 'completed'; readonly Refused: 'refused';
@@ -268,16 +281,23 @@ const InvocationOutcome: { readonly Completed: 'completed'; readonly Refused: 'r
   readonly TerminationUnresolved: 'termination-unresolved' };
 interface InvocationResult {
   readonly outcome: (typeof InvocationOutcome)[keyof typeof InvocationOutcome]; readonly succeeded: boolean;
-  readonly exitCode?: number; readonly envelope?: ResultEnvelope; readonly detail?: string;
+  readonly exitCode?: number;   // signed 32-bit; 128 + n for a POSIX signal; 124 timed out and 130 cancelled are set by the invoker
+  readonly envelope?: ResultEnvelope; readonly envelopeJson?: string; readonly detail?: string;
   readonly problems: readonly string[]; readonly notes: readonly string[]; readonly standardErrorTail: string;
+  readonly standardOutputTruncated: boolean; readonly killed: boolean;
   readonly durationMs: number; readonly outputDirectory?: string;
 }
 interface PluginInvoker { invoke(context: InvocationContext): Promise<InvocationResult>; }
 interface ProcessInvokerOptions {
-  readonly maxStandardOutputBytes?: number;   // default 4 MiB
-  readonly standardErrorTailBytes?: number;   // default 64 KiB
-  readonly defaultTimeoutMs?: number; readonly cancelGraceMs?: number;   // default 5000
-  readonly jobHelperPath?: string;            // Windows; default the bundled helper for process.arch
+  readonly runtimeExecutables?: Readonly<Record<string, string>>;
+  readonly inheritedEnvironment?: readonly string[];   // default the .NET list: SystemRoot, windir, SystemDrive,
+                                                       // PATHEXT, NUMBER_OF_PROCESSORS, PROCESSOR_ARCHITECTURE, LANG, LC_ALL, TZ
+  readonly defaultTimeoutMs?: number;                  // default 10 minutes
+  readonly maxTimeoutMs?: number;                      // default 6 hours; every timeout is clamped to it
+  readonly maxStandardOutputBytes?: number;            // default 4 MiB
+  readonly standardErrorTailBytes?: number;            // default 64 KiB
+  readonly terminationGraceMs?: number;                // default 5000
+  readonly jobHelperPath?: string;                     // Windows; default the bundled helper for process.arch, else x64
 }
 class ProcessPluginInvoker implements PluginInvoker {
   constructor(options?: ProcessInvokerOptions);
@@ -315,21 +335,26 @@ const EnvelopeValidator: {
 
 Not a JavaScript surface: a process protocol between `host/job` and `subzerodev-plugin-job.exe`.
 
-- **Argument vector**: exactly one argument, the absolute path of a job spec file. Anything else exits 2
-  without starting anything.
-- **Job spec** (UTF-8 JSON, written by the host, read once): `{"specVersion":1,"argv":["…"],"cwd":"…","status":"…"}`;
-  `cwd` is the run directory's `work`, as .NET sets `WorkingDirectory`.
-  `argv[0]` is an absolute path to an executable; the helper builds the command line from `argv` with the
-  Windows quoting rules that `CommandLineToArgvW` reverses. `status` is the absolute path the helper writes
-  its report to. The environment is the helper's own, which the host sets to the plugin's.
-- **Job status** (written once, atomically, by rename): `{"statusVersion":1,"stage":"started","pid":N}` when
-  the plugin is running inside the job, or `{"statusVersion":1,"stage":"job"|"spawn"|"assign","error":N}`
-  naming the step that failed and its Windows error code.
-- **Exit code**: the plugin's own exit code once it ends; 2 for a malformed spec; 3 when a status records a
-  failure. The host reads the status file, not the exit code, to tell a helper failure from a plugin that
-  exited 2 or 3.
-- **Ending it**: the host terminates the helper process. The helper holds the only job handle, so the job
-  closes and Windows ends every process in it.
+- **Argument vector**: exactly one argument, the absolute path of a job spec file.
+- **Job spec** (UTF-8 JSON, written by the host, read once):
+  `{"specVersion":1,"hostPid":N,"argv":["…"],"cwd":"…","status":"…"}`. `hostPid` is the host process,
+  which the helper opens for `SYNCHRONIZE` before it starts anything. `cwd` is the run directory's `work`, as
+  .NET sets `WorkingDirectory`. `argv[0]` is an absolute path to an executable; the helper builds the command
+  line from `argv` so that both `CommandLineToArgvW` and the Microsoft C runtime parse it back to `argv`
+  exactly. An argument holding NUL is refused (stage `spec`); a lone surrogate passes through as the UTF-16
+  unit it is. `status` is the absolute path the helper writes its report to. The environment is the
+  helper's own, which the host sets to the plugin's.
+- **Job status** (written once, to a temporary file renamed over `status`):
+  `{"statusVersion":1,"stage":"started","pid":N}` when the plugin is running inside the job, or
+  `{"statusVersion":1,"stage":"spec"|"host"|"job"|"spawn","error":N}` naming the step that failed and its
+  Windows error code (0 for `spec`). The plugin is created inside the job, so there is no assign or resume
+  step. A helper that cannot write the status ends the job before it exits.
+- **Exit code**: the plugin's own exit code when the status is `started`. Otherwise the exit code means
+  nothing and the host ignores it: the status file alone tells a helper failure from a plugin's exit. The
+  host reads the status after the helper exits; a plugin that rewrites it can only misreport its own start.
+- **Ending it**: the host terminates the helper process. The helper holds the only job handle, not
+  inheritable, so the job closes and Windows ends every process in it. If the host process ends first, the
+  helper closes the job and exits.
 
 ## Persisted schemas
 
@@ -347,17 +372,30 @@ migration.
 
 UTF-8 JSON, one object, one `\n`: `{"ownerVersion":1,"pid":N,"host":"…","token":"…","acquiredAt":"…"}`.
 
-- `pid`: the owning process; `host`: `os.hostname()` in Node, `Environment.MachineName` lower-cased and compared case-insensitively;
-  `token`: 32 lowercase hex characters, random per acquisition; `acquiredAt`: a contract timestamp (UTC, `Z`).
-- Created with an exclusive create (`O_CREAT|O_EXCL`, `FileMode.CreateNew`); exists exactly while a
-  process holds the store lock; deleted by its owner, or by a breaker under `.store.owner.break`.
+- `pid`: the owning process; `host`: `gethostname()` lower-cased (`os.hostname()` in Node, `Dns.GetHostName()`
+  in .NET), compared case-insensitively; `token`: 32 lowercase hex characters, random per acquisition;
+  `acquiredAt`: a contract timestamp (UTC, `Z`).
+- Placed by writing and flushing `.store.owner.<token>.tmp`, then linking it to `.store.owner` without
+  replacing (Node `fs.link`; .NET `File.Move` with `overwrite: false`), then deleting the temporary file. It is
+  complete whenever it exists, exists exactly while a process holds the store lock, and is deleted by its
+  owner or by a breaker under `.store.owner.break`.
+- Readers open it with read, write and delete sharing.
 - A file that is unreadable, not JSON, or of another `ownerVersion` is never judged stale: the store is busy.
-- `.store.owner.break` holds the same object for the breaking process and lives only while it breaks.
+- `.store.owner.break` holds the same object for the breaking process, is placed the same way, and lives
+  only while it breaks. It is stale by the same rule as the owner file, never by age.
+
+### `staging/<host>-<pid>-<token>/`
+
+A copy in progress. Prune removes it only when `host` is this host and `pid` is not running.
 
 ### `.store.lock` (unchanged on disk)
 
-An empty file. On Windows both hosts hold it open without sharing while they hold the store lock. On
-POSIX the .NET host still opens it and Node does not; the owner file is the lock there.
+An empty file. On Windows both hosts hold it open without sharing while they take and hold the store lock,
+and close it between attempts. On POSIX the .NET host still opens it and Node does not; the owner file is
+the lock there.
+
+`plugins.lock.json` and `.store.owner` are read, by both hosts from S9 on, with read, write and delete
+sharing, and the lock file's rename and the owner file's delete are retried within the lock's budget.
 
 ## Error semantics
 
@@ -380,17 +418,17 @@ outcome strings on results (`PluginStatus.reason`, `InstallResult.reason`, `Pack
 | `host/lifecycle` | Operation on an inactive plugin or disabled contribution | `PluginUnavailableError`, the .NET messages | No |
 | `host/lifecycle` | `start` while any plugin is Active | `Error` with code `host-active` (.NET throws `InvalidOperationException`) | After `deactivate` |
 | `host/lifecycle` | Install or uninstall refused | `InstallResult.succeeded` false with the .NET reason | No |
-| `host/lifecycle` | Use after dispose | `Error` with code `host-disposed` | No |
+| `host/lifecycle` | Any call after dispose, a second dispose included | `HostDisposedError` (.NET throws `ObjectDisposedException`) | No |
 | `host/lifecycle` | Cancelled by the caller's signal | `AbortError` (the signal's reason) | Yes |
 
 The .NET store keeps its surface: on Windows and POSIX it now throws `IOException` from the store lock in
-the same cases Node throws `StoreBusyError`.
+the same cases Node throws `StoreBusyError`. It treats `UnauthorizedAccessException` on the owner file
+(Windows, a file being deleted) as busy, not as a failure.
 
 ## Unresolved
 
-- The fields of `InvocationContext`, `InvocationResult`, `EnvelopeExpectation` and `ProcessInvokerOptions` beyond
-  those listed: each is copied from its .NET record when its slice lands (S8, S10), and this file is updated
-  in that slice's PR.
+- `EnvelopeExpectation` and `EnvelopeCheck` beyond the members listed: copied from the .NET records in S12,
+  and this file is updated in that PR.
 - Whether Node keeps `PackageVerifier.linkCount` public: .NET exposes its counterpart only on Windows.
 
 ## Gates
@@ -401,10 +439,10 @@ Every change passes, on Windows and Linux (`.github/workflows/ci.yml`):
 | --- | --- |
 | .NET build | `dotnet build SubZeroDev.PluginKit.slnx` (warnings are errors) |
 | .NET tests | `dotnet test SubZeroDev.PluginKit.slnx` |
-| Job helper (Windows) | `dotnet publish` of the helper for win-x64 and win-arm64 with NativeAOT |
+| Job helper (Windows) | `dotnet publish` of the helper with NativeAOT for win-x64, and win-arm64 if S8 shows the runner can |
 | Node restore | `npm --prefix node ci` |
 | Node build | `npm --prefix node run build` |
-| Node tests | `npm --prefix node test` (on Windows, against the helper built in the same job) |
+| Node tests | `npm --prefix node test` (on Windows, against the helper built in the same job; the .NET SDK present for the cross-host tests) |
 | Node pack | `npm --prefix node run check:pack` (the helper binaries and the `./host` export included) |
 
 ## Release surface
@@ -412,4 +450,4 @@ Every change passes, on Windows and Linux (`.github/workflows/ci.yml`):
 | Package | Language | Released by |
 | --- | --- | --- |
 | `SubZeroDev.PluginKit.Abstractions`, `.Hosting`, `.Authoring` | .NET | `.github/workflows/release.yml` on a `v*.*.*` tag, NuGet trusted publishing |
-| `@subzerodevelopment/plugin-kit` (root and `./host`, with the job helper for win-x64 and win-arm64) | Node | the same workflow and tag, npm trusted publishing (0.1.0 was published by hand to create the package) |
+| `@subzerodevelopment/plugin-kit` (root and `./host`, with the job helper for win-x64, and win-arm64 when it can be built) | Node | the same workflow and tag, npm trusted publishing (0.1.0 was published by hand to create the package) |
