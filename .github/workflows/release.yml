@@ -75,5 +75,10 @@ jobs:
             npm install -g npm@^11.5.1
           fi
           npm --version
+      # npm refuses a pre-release without a dist-tag, so a tag such as v1.0.0-rc.1 goes to "next", not "latest".
       - name: Publish to npm
-        run: npm publish "artifacts/packages/subzerodevelopment-plugin-kit-${{ steps.version.outputs.value }}.tgz" --access public
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          case "$VERSION" in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac
+          npm publish "artifacts/packages/subzerodevelopment-plugin-kit-$VERSION.tgz" --access public --tag "$dist_tag"
