@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using SubZeroDev.PluginKit.Authoring;
+using SubZeroDev.PluginKit.Hosting.Installation;
+using SubZeroDev.PluginKit.Hosting.Packages;
 using SubZeroDev.PluginKit.Json;
 using SubZeroDev.PluginKit.Model;
 using SubZeroDev.PluginKit.Schema;
@@ -44,6 +46,14 @@ public sealed class SharedVectorTests
     public static TheoryData<int> DescriptorCases() => Indexes("package-descriptors.json", "cases");
 
     public static TheoryData<int> RefusedDescriptors() => Indexes("package-descriptors.json", "refused");
+
+    public static TheoryData<int> VerificationCases() => Indexes("package-verification.json", "cases");
+
+    public static TheoryData<int> LockCases() => Indexes("plugin-locks.json", "cases");
+
+    public static TheoryData<int> ParsedLocks() => Indexes("plugin-locks.json", "parsed");
+
+    public static TheoryData<int> RefusedLocks() => Indexes("plugin-locks.json", "refused");
 
     [Theory]
     [MemberData(nameof(ValidVersions))]
@@ -168,6 +178,69 @@ public sealed class SharedVectorTests
         await Assert.ThrowsAnyAsync<Exception>(() => PackageBuilder.WriteDescriptorAsync(directory.Path));
         Assert.False(File.Exists(Path.Combine(directory.Path, PackageDescriptor.FileName)));
     }
+
+    [Theory]
+    [MemberData(nameof(VerificationCases))]
+    public async Task Package_verification_gives_the_shared_detail(int index)
+    {
+        var expected = Vectors("package-verification.json").GetProperty("cases")[index];
+        var c = Corpus.Case("packages", expected.GetProperty("id").GetString()!);
+        var policy = new PackagePolicy
+        {
+            AllowDevelopment = c.GetProperty("policy").GetProperty("allowDevelopment").GetBoolean(),
+            SkipSignature = true,
+        };
+        var result = await PackageVerifier.VerifyAsync(Corpus.PathOf("fixtures", "packages", c.GetProperty("package").GetString()!), policy);
+
+        Assert.Equal(expected.GetProperty("outcome").GetString(), result.Outcome);
+        if (expected.TryGetProperty("detailPrefix", out var prefix))
+        {
+            Assert.StartsWith(prefix.GetString()!, result.Detail, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal(expected.TryGetProperty("detail", out var detail) ? detail.GetString() : null, result.Detail);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(LockCases))]
+    public void Lock_is_written_byte_for_byte(int index)
+    {
+        var c = Vectors("plugin-locks.json").GetProperty("cases")[index];
+        using var directory = new ScratchDirectory();
+        var store = new PluginStore(directory.Path);
+        store.CommitLock(ContractJson.Deserialize<PluginLock>(c.GetProperty("lock")));
+
+        Assert.Equal(c.GetProperty("text").GetString(), File.ReadAllText(store.LockPath, new UTF8Encoding(false, true)));
+        Assert.Equal(Serialize(ContractJson.Deserialize<PluginLock>(c.GetProperty("lock"))), Serialize(store.ReadLock()!));
+    }
+
+    [Theory]
+    [MemberData(nameof(ParsedLocks))]
+    public void Lock_is_read(int index)
+    {
+        var c = Vectors("plugin-locks.json").GetProperty("parsed")[index];
+        using var directory = new ScratchDirectory();
+        var store = new PluginStore(directory.Path);
+        File.WriteAllText(store.LockPath, c.GetProperty("text").GetString(), new UTF8Encoding(false));
+
+        Assert.Equal(Serialize(ContractJson.Deserialize<PluginLock>(c.GetProperty("lock"))), Serialize(store.ReadLock()!));
+    }
+
+    [Theory]
+    [MemberData(nameof(RefusedLocks))]
+    public void Lock_is_refused(int index)
+    {
+        var c = Vectors("plugin-locks.json").GetProperty("refused")[index];
+        using var directory = new ScratchDirectory();
+        var store = new PluginStore(directory.Path);
+        File.WriteAllText(store.LockPath, c.GetProperty("text").GetString(), new UTF8Encoding(false));
+
+        Assert.ThrowsAny<JsonException>(() => store.ReadLock());
+    }
+
+    private static string Serialize(PluginLock value) => JsonSerializer.Serialize(value, ContractJson.Options);
 
     private static void WriteFiles(string root, JsonElement files)
     {

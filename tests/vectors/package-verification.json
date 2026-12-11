@@ -1,0 +1,97 @@
+{
+  "description": "The outcome and detail each host gives for the package corpus (contract/fixtures/packages/cases.json, run with the signature skipped). detail is the exact text, and absent where the host gives none; a schema-invalid detail names the document and then the schema validator's own message, which differs between hosts, so only detailPrefix is shared. The Node and .NET suites both read this file.",
+  "cases": [
+    {
+      "id": "P01-release-valid",
+      "outcome": "verified"
+    },
+    {
+      "id": "P02-development-valid",
+      "outcome": "development"
+    },
+    {
+      "id": "P02-development-refused",
+      "outcome": "development-refused"
+    },
+    {
+      "id": "P01-release-valid-under-strict-policy",
+      "outcome": "verified"
+    },
+    {
+      "id": "P03-digest-mismatch",
+      "outcome": "digest-mismatch",
+      "detail": "bin/report-tools: digest differs"
+    },
+    {
+      "id": "P04-size-mismatch",
+      "outcome": "digest-mismatch",
+      "detail": "bin/report-tools: size differs"
+    },
+    {
+      "id": "P05-unlisted-file",
+      "outcome": "unlisted-file",
+      "detail": "bin/extra.txt"
+    },
+    {
+      "id": "P06-file-missing",
+      "outcome": "file-missing",
+      "detail": "bin/report-tools"
+    },
+    {
+      "id": "P07-signature-missing",
+      "outcome": "signature-missing"
+    },
+    {
+      "id": "P08-identity-mismatch",
+      "outcome": "identity-mismatch"
+    },
+    {
+      "id": "P09-manifest-unbound",
+      "outcome": "descriptor-invalid",
+      "detail": "the manifest or extension descriptor is not listed"
+    },
+    {
+      "id": "P10-path-collision",
+      "outcome": "path-collision"
+    },
+    {
+      "id": "P11-files-unsorted",
+      "outcome": "descriptor-invalid",
+      "detail": "files are not in strictly ascending ordinal order"
+    },
+    {
+      "id": "P12-descriptor-schema-invalid",
+      "outcome": "schema-invalid",
+      "detailPrefix": "package descriptor: "
+    },
+    {
+      "id": "P13-extension-schema-invalid",
+      "outcome": "schema-invalid",
+      "detailPrefix": "extension descriptor: "
+    },
+    {
+      "id": "P14-manifest-not-app-profile",
+      "outcome": "schema-invalid",
+      "detailPrefix": "manifest: "
+    },
+    {
+      "id": "P15-extension-missing",
+      "outcome": "descriptor-invalid",
+      "detail": "no extension descriptor is named"
+    },
+    {
+      "id": "P16-extension-unbound",
+      "outcome": "descriptor-invalid",
+      "detail": "the manifest or extension descriptor is not listed"
+    },
+    {
+      "id": "P17-scoped-path-valid",
+      "outcome": "verified"
+    },
+    {
+      "id": "P18-scoped-path-under-1-0",
+      "outcome": "schema-invalid",
+      "detailPrefix": "package descriptor: "
+    }
+  ]
+}

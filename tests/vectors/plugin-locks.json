@@ -1,0 +1,147 @@
+{
+  "description": "plugins.lock.json as the .NET host writes it (System.Text.Json, ContractJson options: compact, camelCase, null members omitted, the default encoder's escaping, the computed isDevelopment) followed by a newline. lock is the lock a host commits; text is the exact file. parsed are texts a host reads, with the lock each one is; refused are texts that are not a lock. The Node and .NET suites both read this file.",
+  "cases": [
+    {
+      "name": "no plugins",
+      "lock": {
+        "lockVersion": 1,
+        "generation": 1,
+        "hostId": "app.host",
+        "plugins": []
+      },
+      "text": "{\"lockVersion\":1,\"generation\":1,\"hostId\":\"app.host\",\"plugins\":[]}\n"
+    },
+    {
+      "name": "release and development entries, runtime omitted when absent",
+      "lock": {
+        "lockVersion": 1,
+        "generation": 1,
+        "hostId": "app.host",
+        "plugins": [
+          {
+            "id": "acme.report-tools",
+            "version": "1.2.0",
+            "contentDigest": "61bc70fa6509c077fc1b3fdc82b5de633ab4ad4185387c46561e7ae5c4f7ed3d",
+            "mode": "release",
+            "path": "packages/acme.report-tools/1.2.0/61bc70fa6509c077fc1b3fdc82b5de633ab4ad4185387c46561e7ae5c4f7ed3d",
+            "runtime": "node",
+            "grantedCapabilities": [
+              "filesystem.read",
+              "network"
+            ],
+            "grantedSecrets": [
+              "api-token"
+            ]
+          },
+          {
+            "id": "acme.zeta",
+            "version": "2.0.0-rc.1",
+            "contentDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+            "mode": "development",
+            "path": "C:\\dev\\zeta plugin",
+            "grantedCapabilities": [],
+            "grantedSecrets": []
+          }
+        ]
+      },
+      "text": "{\"lockVersion\":1,\"generation\":1,\"hostId\":\"app.host\",\"plugins\":[{\"id\":\"acme.report-tools\",\"version\":\"1.2.0\",\"contentDigest\":\"61bc70fa6509c077fc1b3fdc82b5de633ab4ad4185387c46561e7ae5c4f7ed3d\",\"mode\":\"release\",\"path\":\"packages/acme.report-tools/1.2.0/61bc70fa6509c077fc1b3fdc82b5de633ab4ad4185387c46561e7ae5c4f7ed3d\",\"runtime\":\"node\",\"grantedCapabilities\":[\"filesystem.read\",\"network\"],\"grantedSecrets\":[\"api-token\"],\"isDevelopment\":false},{\"id\":\"acme.zeta\",\"version\":\"2.0.0-rc.1\",\"contentDigest\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"mode\":\"development\",\"path\":\"C:\\\\dev\\\\zeta plugin\",\"grantedCapabilities\":[],\"grantedSecrets\":[],\"isDevelopment\":true}]}\n"
+    },
+    {
+      "name": "entries written in the order given",
+      "lock": {
+        "lockVersion": 1,
+        "generation": 1,
+        "hostId": "app.host",
+        "plugins": [
+          {
+            "id": "b",
+            "version": "1.0.0",
+            "contentDigest": "bb",
+            "mode": "release",
+            "path": "packages/b/1.0.0/bb",
+            "grantedCapabilities": [],
+            "grantedSecrets": []
+          },
+          {
+            "id": "a",
+            "version": "1.0.0",
+            "contentDigest": "aa",
+            "mode": "release",
+            "path": "packages/a/1.0.0/aa",
+            "grantedCapabilities": [],
+            "grantedSecrets": []
+          }
+        ]
+      },
+      "text": "{\"lockVersion\":1,\"generation\":1,\"hostId\":\"app.host\",\"plugins\":[{\"id\":\"b\",\"version\":\"1.0.0\",\"contentDigest\":\"bb\",\"mode\":\"release\",\"path\":\"packages/b/1.0.0/bb\",\"grantedCapabilities\":[],\"grantedSecrets\":[],\"isDevelopment\":false},{\"id\":\"a\",\"version\":\"1.0.0\",\"contentDigest\":\"aa\",\"mode\":\"release\",\"path\":\"packages/a/1.0.0/aa\",\"grantedCapabilities\":[],\"grantedSecrets\":[],\"isDevelopment\":false}]}\n"
+    },
+    {
+      "name": "default encoder escaping",
+      "lock": {
+        "lockVersion": 1,
+        "generation": 1,
+        "hostId": "h <a&b> 'q' `t` +x \"z\" \\ / ~  é   ﻿ 😀 \b\f\n\r\t\u0001\u001f",
+        "plugins": []
+      },
+      "text": "{\"lockVersion\":1,\"generation\":1,\"hostId\":\"h \\u003Ca\\u0026b\\u003E \\u0027q\\u0027 \\u0060t\\u0060 \\u002Bx \\u0022z\\u0022 \\\\ / ~ \\u007F \\u00E9 \\u2028 \\uFEFF \\uD83D\\uDE00 \\b\\f\\n\\r\\t\\u0001\\u001F\",\"plugins\":[]}\n"
+    }
+  ],
+  "parsed": [
+    {
+      "name": "defaults",
+      "text": "{\"hostId\":\"app.host\"}",
+      "lock": {
+        "lockVersion": 1,
+        "generation": 0,
+        "hostId": "app.host",
+        "plugins": []
+      }
+    },
+    {
+      "name": "isDevelopment and unknown members are ignored",
+      "text": "{\"lockVersion\":1,\"generation\":3,\"hostId\":\"h\",\"future\":true,\"plugins\":[{\"id\":\"a\",\"version\":\"1.0.0\",\"contentDigest\":\"aa\",\"mode\":\"release\",\"path\":\"packages/a/1.0.0/aa\",\"runtime\":null,\"isDevelopment\":true}]}\n",
+      "lock": {
+        "lockVersion": 1,
+        "generation": 3,
+        "hostId": "h",
+        "plugins": [
+          {
+            "id": "a",
+            "version": "1.0.0",
+            "contentDigest": "aa",
+            "mode": "release",
+            "path": "packages/a/1.0.0/aa",
+            "grantedCapabilities": [],
+            "grantedSecrets": []
+          }
+        ]
+      }
+    }
+  ],
+  "refused": [
+    {
+      "name": "not JSON",
+      "text": "{\"hostId\":\"h\""
+    },
+    {
+      "name": "duplicate member",
+      "text": "{\"hostId\":\"a\",\"hostId\":\"b\"}"
+    },
+    {
+      "name": "hostId missing",
+      "text": "{\"generation\":1,\"plugins\":[]}"
+    },
+    {
+      "name": "entry without contentDigest",
+      "text": "{\"hostId\":\"h\",\"plugins\":[{\"id\":\"a\",\"version\":\"1.0.0\",\"mode\":\"release\",\"path\":\"p\"}]}"
+    },
+    {
+      "name": "plugins not an array",
+      "text": "{\"hostId\":\"h\",\"plugins\":{}}"
+    },
+    {
+      "name": "not an object",
+      "text": "[]"
+    }
+  ]
+}
