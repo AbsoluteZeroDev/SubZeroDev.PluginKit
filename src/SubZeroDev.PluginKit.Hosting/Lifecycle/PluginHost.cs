@@ -442,7 +442,9 @@ public sealed class PluginHost : IAsyncDisposable
             await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
-                if (--slot.InFlight == 0)
+                // Only a deactivation waits on Drained: completing it earlier would let a later
+                // deactivation return while a newer invocation still runs.
+                if (--slot.InFlight == 0 && slot.State == PluginState.Stopping)
                 {
                     slot.Drained.TrySetResult();
                 }

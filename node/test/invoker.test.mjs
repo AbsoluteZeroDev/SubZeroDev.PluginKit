@@ -3,30 +3,15 @@
 // npm run build:fixture and the .NET SDK; on Windows every run needs the job helper (npm run build:helper).
 // Every invocation here is followed by a check that work, tmp and input.json are gone.
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { SchemaSet, parseStrictJson } from '../dist/index.js';
 import { InvocationOutcome, ProcessPluginInvoker } from '../dist/host/invoker.js';
-import { defaultJobHelperPath } from '../dist/host/job.js';
-import { repoRoot } from './corpus.mjs';
-
-const windows = process.platform === 'win32';
-const nodePackage = join(repoRoot, 'node');
-const nodeFixtureSource = join(repoRoot, 'tests', 'SubZeroDev.PluginKit.NodeFixturePlugin');
-const dotnetFixtureSource = join(repoRoot, 'tests', 'SubZeroDev.PluginKit.FixturePlugin');
-const dotnetFixtureBuild = fileURLToPath(new URL('./bin/fixture-plugin/', import.meta.url));
-const helperMissing = windows && defaultJobHelperPath() === undefined;
-const dotnet = findOnPath(windows ? 'dotnet.exe' : 'dotnet');
-
-function findOnPath(name) {
-  for (const directory of (process.env.PATH ?? '').split(delimiter)) {
-    if (directory !== '' && existsSync(join(directory, name))) return join(directory, name);
-  }
-  return undefined;
-}
+import {
+  assembleNodeFixture as assemble, dotnet, dotnetFixtureBuild, dotnetFixtureSkip, helperMissing, nodeFixtureSkip, windows,
+} from './fixture-plugins.mjs';
 
 let shared;
 
@@ -48,47 +33,19 @@ if (windows) {
   test('the job helper is built', () => assert.ok(!helperMissing, 'run npm run build:helper first'));
 }
 
-// The Node fixture, laid out as a package: the plugin, the .NET fixture's schemas and data, and the kit with
-// its runtime dependencies where npm installs them.
 function assembleNodeFixture() {
-  const target = join(shared, 'node-fixture');
-  if (existsSync(target)) return target;
-  cpSync(nodeFixtureSource, target, { recursive: true });
-  cpSync(join(dotnetFixtureSource, 'extension.json'), join(target, 'extension.json'));
-  for (const folder of ['schemas', 'data']) cpSync(join(dotnetFixtureSource, folder), join(target, folder), { recursive: true });
-  const modules = join(target, 'node_modules');
-  const kit = join(modules, '@subzerodevelopment', 'plugin-kit');
-  mkdirSync(kit, { recursive: true });
-  cpSync(join(nodePackage, 'package.json'), join(kit, 'package.json'));
-  cpSync(join(nodePackage, 'dist'), join(kit, 'dist'), { recursive: true });
-  const pending = dependencies(join(nodePackage, 'package.json'));
-  const copied = new Set();
-  while (pending.length > 0) {
-    const name = pending.shift();
-    if (copied.has(name)) continue;
-    copied.add(name);
-    const from = join(nodePackage, 'node_modules', name);
-    cpSync(from, join(modules, name), { recursive: true });
-    pending.push(...dependencies(join(from, 'package.json')));
-  }
-  return target;
-}
-
-function dependencies(packageJson) {
-  return Object.keys(JSON.parse(readFileSync(packageJson, 'utf8')).dependencies ?? {});
+  return assemble(join(shared, 'node-fixture'));
 }
 
 const fixtures = [
   {
     name: 'the Node fixture',
-    skip: helperMissing && 'the job helper is not built',
+    skip: nodeFixtureSkip,
     load: () => ({ directory: assembleNodeFixture(), executables: { node: process.execPath } }),
   },
   {
     name: 'the .NET fixture',
-    skip: helperMissing ? 'the job helper is not built'
-      : !existsSync(join(dotnetFixtureBuild, 'plugin.json')) ? 'run npm run build:fixture first'
-        : dotnet === undefined ? 'dotnet is not on PATH' : false,
+    skip: dotnetFixtureSkip,
     load: () => ({ directory: dotnetFixtureBuild, executables: { dotnet } }),
   },
 ];

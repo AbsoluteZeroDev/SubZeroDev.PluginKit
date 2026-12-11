@@ -138,6 +138,17 @@ class PluginHost implements AsyncDisposable {
 }
 ```
 
+Where the Node lifecycle differs from .NET:
+
+- A command schema that is a boolean (`true` or `false`) is compiled as `{ "$id": <retrieval URI>, "allOf":
+  [<schema>] }`, because a boolean schema cannot carry the `$id` Ajv registers it under; it accepts and
+  refuses exactly what the boolean does.
+- `getData` and `inspect` are synchronous and do not wait for an operation in progress, so they can show a
+  plugin part-way through `activate` (Enabled, say); .NET waits on the gate. `getData` returns a deep copy.
+- An activation failure is a fault only for the errors .NET faults on (a package file, schema, JSON or
+  file system error); any other error is thrown to the caller, as .NET throws it.
+- The state constants are kebab-case strings (`not-selected`) where .NET has enum members.
+
 ### Store
 
 ```ts
@@ -233,8 +244,7 @@ Windows. Both walk the package as a stack of directories, each listed in the ord
 so when several files are unlisted the one named can differ between file systems. Node's `PackageFiles.read`
 and its manifest and extension reads also refuse a path whose parent directories, once links and junctions
 are followed, leave the package (`{path} resolves outside the package`); .NET checks the path only
-lexically. `PackageDiscovery` comes with the
-lifecycle (S13).
+lexically. `PackageDiscovery` lives in `host/discovery`.
 
 ### Policy and resolution
 
