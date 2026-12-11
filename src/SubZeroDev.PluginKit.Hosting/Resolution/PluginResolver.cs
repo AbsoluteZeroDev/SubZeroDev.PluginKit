@@ -193,13 +193,15 @@ public static class PluginResolver
             }
         }
 
-        // Resolved plugins disable contributions whose optional dependency is unavailable.
+        // Resolved plugins disable contributions whose optional dependency is unavailable. The resolved set is
+        // fixed before any outcome is written, so a plugin earlier in the list never reads as unavailable.
         var resolved = Live();
+        var resolvedSet = resolved.ToHashSet();
         foreach (var i in resolved)
         {
             var descriptor = candidates[i].Descriptor;
             var unavailable = descriptor.Dependencies
-                .Where(d => d.Optional && (!InRange(d) || state[Target(d)!.Value] is not null))
+                .Where(d => d.Optional && (!InRange(d) || !resolvedSet.Contains(Target(d)!.Value)))
                 .Select(d => d.Id)
                 .ToHashSet(StringComparer.Ordinal);
             var disabled = descriptor.Contributions

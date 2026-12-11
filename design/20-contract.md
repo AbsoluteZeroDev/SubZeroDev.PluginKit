@@ -70,11 +70,11 @@ interface ExtensionDescriptor {
   readonly requires: HostRequirement; readonly dependencies: readonly DependencyDeclaration[];
   readonly contributions: readonly Contribution[]; readonly metadata?: JsonValue;
 }
-interface HostRequirement { readonly host: string; readonly hostApi: string; readonly profile: string; }
-interface DependencyDeclaration { readonly id: string; readonly version: string; readonly optional?: boolean; }
+interface HostRequirement { readonly hostId: string; readonly hostApi: string; readonly pluginContractProfile: string; }
+interface DependencyDeclaration { readonly id: string; readonly range: string; readonly optional?: boolean; }
 interface Contribution {
   readonly id: string; readonly point: string; readonly pointApi: string; readonly kind: string;
-  readonly command?: string; readonly data?: string; readonly dependsOn: readonly string[];
+  readonly command?: string; readonly data?: string; readonly dependsOn?: readonly string[];
 }
 interface PluginRuntime {
   readonly id: string; readonly type: string; readonly image?: string; readonly digest?: string;
@@ -260,7 +260,10 @@ class GrantPolicy implements PluginPolicy {
   evaluate(request: PluginPolicyRequest): PolicyDecision;
 }
 type PluginCapabilities = { readonly [member: string]: JsonValue };   // the manifest's `capabilities`, as its schema shapes it
-const CapabilityNames: { of(capabilities: PluginCapabilities): readonly string[] };
+const CapabilityNames: {
+  readonly Network: 'network'; readonly ProcessExecution: 'process-execution'; readonly DockerAccess: 'docker-access';
+  readonly ElevatedPrivileges: 'elevated-privileges'; of(capabilities: PluginCapabilities | undefined): readonly string[];
+};
 
 interface ResolutionCandidate { readonly descriptor: ExtensionDescriptor; readonly commands: readonly string[]; readonly identity: string; } // identity: id@version
 const ResolutionStates: { readonly Resolved: 'resolved'; readonly Rejected: 'rejected'; readonly NotSelected: 'not-selected' };

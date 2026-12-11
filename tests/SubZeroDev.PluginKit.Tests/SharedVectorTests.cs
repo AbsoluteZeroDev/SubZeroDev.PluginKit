@@ -4,6 +4,8 @@ using System.Text.Json;
 using SubZeroDev.PluginKit.Authoring;
 using SubZeroDev.PluginKit.Hosting.Installation;
 using SubZeroDev.PluginKit.Hosting.Packages;
+using SubZeroDev.PluginKit.Hosting.Policy;
+using SubZeroDev.PluginKit.Hosting.Resolution;
 using SubZeroDev.PluginKit.Json;
 using SubZeroDev.PluginKit.Model;
 using SubZeroDev.PluginKit.Schema;
@@ -54,6 +56,12 @@ public sealed class SharedVectorTests
     public static TheoryData<int> ParsedLocks() => Indexes("plugin-locks.json", "parsed");
 
     public static TheoryData<int> RefusedLocks() => Indexes("plugin-locks.json", "refused");
+
+    public static TheoryData<int> PolicyCases() => Indexes("plugin-policy.json", "cases");
+
+    public static TheoryData<int> CapabilityNameCases() => Indexes("plugin-policy.json", "capabilityNames");
+
+    public static TheoryData<int> ResolutionCases() => Indexes("resolution.json", "cases");
 
     [Theory]
     [MemberData(nameof(ValidVersions))]
@@ -239,6 +247,95 @@ public sealed class SharedVectorTests
 
         Assert.ThrowsAny<JsonException>(() => store.ReadLock());
     }
+
+    [Theory]
+    [MemberData(nameof(PolicyCases))]
+    public void Grant_policy_decides_as_the_vector_says(int index)
+    {
+        var vectors = Vectors("plugin-policy.json");
+        var c = vectors.GetProperty("cases")[index];
+        var manifest = vectors.GetProperty("manifest").EnumerateObject().ToDictionary(p => p.Name, p => p.Value);
+        foreach (var name in new[] { "capabilities", "secrets" })
+        {
+            if (c.TryGetProperty(name, out var value))
+            {
+                manifest[name] = value;
+            }
+        }
+
+        var grants = c.GetProperty("grants").EnumerateObject()
+            .ToDictionary(p => p.Name, p => ContractJson.Deserialize<PluginGrant>(p.Value), StringComparer.Ordinal);
+        var request = new PluginPolicyRequest
+        {
+            Manifest = ContractJson.Deserialize<PluginManifest>(JsonSerializer.SerializeToElement(manifest)),
+            Extension = new ExtensionDescriptor
+            {
+                SchemaVersion = "1.0.0",
+                PluginId = "sample.plugin",
+                PluginVersion = "1.0.0",
+                Requires = new HostRequirement { HostId = "sample", HostApi = ">=1.0.0", PluginContractProfile = "1.0.0" },
+            },
+            ContentDigest = vectors.GetProperty("contentDigest").GetString()!,
+            Mode = c.TryGetProperty("mode", out var mode) ? mode.GetString()! : PackageModes.Release,
+        };
+
+        var decision = new GrantPolicy(grants).Evaluate(request);
+
+        var expected = c.GetProperty("expected");
+        Assert.Equal(expected.GetProperty("allowed").GetBoolean(), decision.Allowed);
+        Assert.Equal(expected.TryGetProperty("reason", out var reason) ? reason.GetString() : null, decision.Reason);
+        Assert.Equal(Strings(expected, "grantedCapabilities"), decision.GrantedCapabilities);
+        Assert.Equal(Strings(expected, "grantedSecrets"), decision.GrantedSecrets);
+    }
+
+    [Theory]
+    [MemberData(nameof(CapabilityNameCases))]
+    public void Capability_names_are_spelled_as_the_vector_says(int index)
+    {
+        var c = Vectors("plugin-policy.json").GetProperty("capabilityNames")[index];
+        Assert.Equal(Strings(c, "names"), CapabilityNames.Of(ContractJson.Deserialize<PluginCapabilities>(c.GetProperty("capabilities"))));
+    }
+
+    [Theory]
+    [MemberData(nameof(ResolutionConformanceTests.Cases), MemberType = typeof(ResolutionConformanceTests))]
+    public void Corpus_activation_order_is_the_shared_one(string id)
+    {
+        var expected = Strings(Vectors("resolution.json").GetProperty("activationOrder"), id);
+        Assert.Equal(expected, Resolve(Corpus.Case("resolution", id)).ActivationOrder.Select(x => x.Identity));
+    }
+
+    [Theory]
+    [MemberData(nameof(ResolutionCases))]
+    public void Resolution_case_resolves_as_the_vector_says(int index)
+    {
+        var c = Vectors("resolution.json").GetProperty("cases")[index];
+        var result = Resolve(c);
+
+        var expected = c.GetProperty("expected").EnumerateObject().ToDictionary(p => p.Name, p => p.Value);
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), result.ByIdentity.Keys.Order(StringComparer.Ordinal));
+        foreach (var (identity, e) in expected)
+        {
+            var outcome = result.ByIdentity[identity];
+            Assert.Equal(e.GetProperty("state").GetString(), outcome.State);
+            Assert.Equal(e.TryGetProperty("reason", out var r) ? r.GetString() : null, outcome.Reason);
+            Assert.Equal(e.TryGetProperty("disabledContributions", out _) ? Strings(e, "disabledContributions") : null, outcome.DisabledContributions);
+        }
+
+        Assert.Equal(Strings(c, "activationOrder"), result.ActivationOrder.Select(x => x.Identity));
+    }
+
+    private static ResolutionResult Resolve(JsonElement c)
+    {
+        var host = ContractJson.Deserialize<HostDescription>(c.GetProperty("host"));
+        var candidates = c.GetProperty("candidates").EnumerateArray().Select(ResolutionConformanceTests.Candidate).ToList();
+        var locked = c.TryGetProperty("lock", out var l)
+            ? l.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.Ordinal)
+            : null;
+        return PluginResolver.Resolve(host, candidates, locked);
+    }
+
+    private static List<string> Strings(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) ? value.EnumerateArray().Select(x => x.GetString()!).ToList() : [];
 
     private static string Serialize(PluginLock value) => JsonSerializer.Serialize(value, ContractJson.Options);
 
