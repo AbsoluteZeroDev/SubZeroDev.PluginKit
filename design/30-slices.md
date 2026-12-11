@@ -139,7 +139,7 @@ Acceptance:
 Out of scope: the host's gate and slots.
 
 ## S13 — `PluginHost` for Node
-Status: todo
+Status: done
 Delivers: as a Node application, I install, start, invoke, deactivate and uninstall plugins with `PluginHost` from the `host` subpath.
 Touches: `host/lifecycle`, `host` (index), `node/package.json`
 Depends on: S10, S11, S12

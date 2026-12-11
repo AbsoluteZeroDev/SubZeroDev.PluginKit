@@ -152,6 +152,17 @@ public abstract class HostLifecycleTests(FixtureRuntime runtime) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Deactivating_after_an_earlier_invocation_finished_still_waits_for_the_running_one()
+    {
+        Assert.Equal(InvocationOutcome.Completed, (await host.InvokeAsync(FixturePackage.PluginId, "echo", FixturePackage.Json("{}"))).Outcome);
+        var running = host.InvokeAsync(FixturePackage.PluginId, "slow", FixturePackage.Json("{}"));
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        await host.DeactivateAsync(FixturePackage.PluginId);
+        Assert.True(running.IsCompleted, "deactivate returned before the running invocation ended");
+        Assert.Equal(InvocationOutcome.Cancelled, (await running).Outcome);
+    }
+
+    [Fact]
     public async Task A_deactivated_plugin_cannot_be_invoked()
     {
         await host.DeactivateAsync(FixturePackage.PluginId);

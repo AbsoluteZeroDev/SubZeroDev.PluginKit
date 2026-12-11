@@ -2,8 +2,11 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using SubZeroDev.PluginKit.Hosting.Installation;
+using SubZeroDev.PluginKit.Hosting.Lifecycle;
 using SubZeroDev.PluginKit.Hosting.Packages;
+using SubZeroDev.PluginKit.Hosting.Policy;
 using SubZeroDev.PluginKit.Json;
+using SubZeroDev.PluginKit.Model;
 
 // Run as `dotnet SubZeroDev.PluginKit.StoreDriver.dll <command> ...`. Usage, one line of output per step:
 //   hold <root>                          takes the lock, prints "held <pid> <token>", releases on a "release" line or EOF
@@ -18,6 +21,12 @@ using SubZeroDev.PluginKit.Json;
 //   store <root> <source>                stores a package (signature skipped) without committing; prints
 //                                        "stored <lockPath>" or "refused <outcome>"
 //   prune <root>                         prunes the store; prints "pruned <count>"
+//   host-install <root> <work> <source> <runtime> <exe>
+//                                        installs a package with PluginHost and the fixture host; prints
+//                                        {"succeeded","reason","generation"} as JSON
+//   host-invoke <root> <work> <runtime> <exe>
+//                                        starts PluginHost on the store and invokes fixture.tools/echo with
+//                                        {"a":1}; prints {"state","runtime","outcome","exitCode","envelope"} as JSON
 var command = args.Length > 1 ? args[0] : "";
 var root = args.Length > 1 ? args[1] : "";
 switch (command)
@@ -137,8 +146,36 @@ switch (command)
         Console.WriteLine($"pruned {new PluginStore(root).Prune()}");
         return 0;
 
+    case "host-install":
+    {
+        var host = new PluginHost(FixtureHost.Options(root, args[2], args[4], args[5]));
+        await using var disposeHost = host.ConfigureAwait(false);
+        var installed = await host.InstallAsync(args[3]).ConfigureAwait(false);
+        Console.WriteLine(JsonSerializer.Serialize(new { succeeded = installed.Succeeded, reason = installed.Reason, generation = installed.Generation }));
+        return installed.Succeeded ? 0 : 6;
+    }
+
+    case "host-invoke":
+    {
+        var host = new PluginHost(FixtureHost.Options(root, args[2], args[3], args[4]));
+        await using var disposeHost = host.ConfigureAwait(false);
+        var inspection = await host.StartAsync().ConfigureAwait(false);
+        var status = inspection.Plugins.Single(p => p.Id == FixtureHost.PluginId);
+        using var input = JsonDocument.Parse("{\"a\":1}");
+        var result = await host.InvokeAsync(FixtureHost.PluginId, "echo", input.RootElement).ConfigureAwait(false);
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            state = status.State.ToString(),
+            runtime = status.Runtime,
+            outcome = result.Outcome.ToString(),
+            exitCode = result.ExitCode,
+            envelope = result.EnvelopeJson,
+        }));
+        return 0;
+    }
+
     default:
-        Console.Error.WriteLine("usage: store-driver hold|try|contend|commit|die-before-link|legacy|commit-file|read|store|prune <root> ...");
+        Console.Error.WriteLine("usage: store-driver hold|try|contend|commit|die-before-link|legacy|commit-file|read|store|prune|host-install|host-invoke <root> ...");
         return 2;
 }
 
@@ -148,4 +185,44 @@ static void WaitForRelease()
     while ((line = Console.ReadLine()) is not null && line.Trim() != "release")
     {
     }
+}
+
+// The fixture host the lifecycle tests use (tests/SubZeroDev.PluginKit.Tests/FixturePackage.cs), so a store
+// one host installed can be started by the other.
+internal static class FixtureHost
+{
+    public const string PluginId = "fixture.tools";
+
+    private static readonly HostDescription Host = new()
+    {
+        HostId = "fixture",
+        HostApi = "1.2.0",
+        Points =
+        [
+            new ExtensionPoint { Id = "fixture.commands", Api = "1.0.0", Kinds = [ContributionKinds.Command] },
+            new ExtensionPoint
+            {
+                Id = "fixture.labels",
+                Api = "1.0.0",
+                Kinds = [ContributionKinds.Data],
+                DataSchema = JsonDocument.Parse("""
+                    {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["labels"],
+                     "properties":{"labels":{"type":"array","items":{"type":"string"}}}}
+                    """).RootElement.Clone(),
+            },
+        ],
+    };
+
+    public static PluginHostOptions Options(string storeRoot, string workRoot, string runtime, string executable) => new()
+    {
+        Host = Host,
+        Store = new PluginStore(storeRoot),
+        WorkRoot = workRoot,
+        PackagePolicy = new PackagePolicy { AllowDevelopment = true, SkipSignature = true },
+        Policy = new GrantPolicy(new Dictionary<string, PluginGrant>
+        {
+            [PluginId] = new PluginGrant { AllowDevelopment = true },
+        }),
+        RuntimeExecutables = new Dictionary<string, string> { [runtime] = executable },
+    };
 }
