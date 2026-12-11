@@ -178,6 +178,18 @@ interface StoreOwner { readonly pid: number; readonly host: string; readonly tok
 `PluginStore` takes and releases the store lock itself; the lock has no public surface beyond `StoreOwner`
 and `StoreBusyError`.
 
+Where the Node store differs from .NET:
+
+- `PluginLocks.parse` and `readLock` match member names exactly (camelCase); .NET matches them ignoring
+  case. Both ignore members they do not know, `isDevelopment` included, and default a missing
+  `lockVersion` to 1, `generation` to 0 and the lists to empty.
+- On Windows, Node retries the rename that places a staged package on a sharing error (`EPERM`, `EACCES`,
+  `EBUSY`) within the 10 s budget; .NET's `Directory.Move` does not retry. On POSIX, Node retries neither
+  rename, because those codes are real permission errors there; .NET retries the lock rename on any
+  `IOException`.
+- `serialize` escapes a lone surrogate as its own `\uXXXX`, one UTF-16 unit at a time. The shared lock
+  vector does not cover lone surrogates, so .NET may differ there.
+
 ### Packages
 
 ```ts
@@ -191,7 +203,7 @@ interface PackagePolicy {
 }
 interface PackageVerification {
   readonly outcome: string; readonly detail?: string; readonly contentDigest?: string;
-  readonly descriptor?: JsonValue; readonly manifest?: PluginManifest; readonly extension?: ExtensionDescriptor;
+  readonly descriptor?: PackageDescriptor; readonly manifest?: PluginManifest; readonly extension?: ExtensionDescriptor;
   readonly skippedChecks: readonly string[];
   readonly isAccepted: boolean;   // outcome is verified or development
 }
@@ -210,11 +222,19 @@ const PackageVerifier: {
 class PackageFileError extends Error { readonly code: 'package-file'; }
 const PackageFiles: {
   resolveInside(root: string, relativePath: string): string;
-  read(packageDirectory: string, descriptor: JsonValue, relativePath: string, maxBytes: number,
+  read(packageDirectory: string, descriptor: PackageDescriptor, relativePath: string, maxBytes: number,
        signal?: AbortSignal): Promise<Uint8Array>;   // re-hashes against the descriptor for a release package
 };
 const PackageDiscovery: { scan(directory: string): readonly { readonly directory: string }[] };
 ```
+
+`PackageVerifier.linkCount` stays public in Node on every platform; .NET exposes its counterpart only on
+Windows. Both walk the package as a stack of directories, each listed in the order the file system returns,
+so when several files are unlisted the one named can differ between file systems. Node's `PackageFiles.read`
+and its manifest and extension reads also refuse a path whose parent directories, once links and junctions
+are followed, leave the package (`{path} resolves outside the package`); .NET checks the path only
+lexically. `PackageDiscovery` comes with the
+lifecycle (S13).
 
 ### Policy and resolution
 
@@ -433,7 +453,6 @@ the same cases Node throws `StoreBusyError`. It treats `UnauthorizedAccessExcept
 
 - `EnvelopeExpectation` and `EnvelopeCheck` beyond the members listed: copied from the .NET records in S12,
   and this file is updated in that PR.
-- Whether Node keeps `PackageVerifier.linkCount` public: .NET exposes its counterpart only on Windows.
 
 ## Gates
 

@@ -102,7 +102,7 @@ Acceptance:
 Out of scope: the rest of the Node store.
 
 ## S10 — Package verification and the store
-Status: todo
+Status: done
 Delivers: as a Node host, I can verify a package and store it, and read and commit the lock a .NET host writes.
 Touches: `host/files`, `host/verifier`, `host/store`
 Depends on: S9
