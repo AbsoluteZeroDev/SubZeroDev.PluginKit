@@ -158,7 +158,6 @@ async function listFiles(root: string, prefix: string): Promise<string[]> {
   return found;
 }
 
-/** Ordinal order: UTF-16 code units, which for the descriptor's ASCII paths is UTF-8 byte order. */
 /**
  * The lowest descriptor schema version that admits every path: 1.1.0 added `@` to the path alphabet, for scoped
  * npm packages under `node_modules/@scope/name`. Anything else stays 1.0.0, which hosts that predate 1.1 still accept.
@@ -168,6 +167,7 @@ function schemaVersionFor(files: readonly PackageFile[], manifest: string, exten
   return hasAt(manifest) || (extension !== null && hasAt(extension)) || files.some((f) => hasAt(f.path)) ? '1.1.0' : '1.0.0';
 }
 
+/** Ordinal order: UTF-16 code units, which for the descriptor's ASCII paths is UTF-8 byte order. */
 function ordinal(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
