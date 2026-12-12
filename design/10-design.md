@@ -73,11 +73,12 @@ milliseconds, a `CancellationToken` an `AbortSignal`, a `JsonElement` a parsed J
 ## Module boundaries
 
 All host modules live under the `host` subpath. The package root never imports them, so an author's plugin
-loads no host code.
+loads no host code. The reparse-point check (`reparse`) sits outside `host/` because the plugin-side
+`ArtifactWriter.register` uses it too (S20); `host/files` re-exports it.
 
 | Module | Owns | Depends on |
 | --- | --- | --- |
-| `host/files` | Confined path resolution (`resolveInside`), confined reads of listed files, the link, reparse-point and hard-link checks | `json` |
+| `host/files` | Confined path resolution (`resolveInside`), confined reads of listed files, the link, reparse-point and hard-link checks | `json`, `reparse` |
 | `host/verifier` | The package verifier: the descriptor, file and identity checks in the .NET order, the signature hook | `host/files`, `json`, `schemas`, `package` (types) |
 | `host/store-lock` | The store lock: `.store.lock` on Windows, `.store.owner` everywhere, staleness, retry and timeout | nothing in the kit |
 | `host/store` | The store layout, the lock file read and commit, copying a package in, prune | `host/store-lock`, `host/verifier`, `host/files`, `json` |
@@ -192,7 +193,7 @@ plugin is Active.
 | --- | --- | --- | --- | --- |
 | Package directory | Missing, malformed, tampered, linked, unlisted or oversized files | The verifier's checks, in the .NET order | Refuses the package; nothing is copied or committed | The verifier outcome and detail, as the reason on the slot or install result |
 | Hard links | A listed file with more than one link | `nlink` from `fstat` on the file as opened for hashing, in the digest phase, on every platform, so the check and the read are one file | `link-refused`, at the point in the check order where .NET reports it | Stricter than .NET on POSIX, where .NET counts no links; recorded as a decision |
-| Reparse points | A Windows reparse point that is neither a symbolic link nor a junction (a cloud placeholder, say) | The parent directory's listing, where libuv marks every entry with `FILE_ATTRIBUTE_REPARSE_POINT` as a link; lstat reads a served one as a regular file and cannot open an unserved one | Refused as a link: `link-refused` from the verifier walk, an error from the builder, and the refusals discovery, entrypoint resolution, `PackageFiles.read` and the envelope's artifact check give a link | The same refusals as .NET, which refuses every reparse point (S19) |
+| Reparse points | A Windows reparse point that is neither a symbolic link nor a junction (a cloud placeholder, say) | The parent directory's listing, where libuv marks every entry with `FILE_ATTRIBUTE_REPARSE_POINT` as a link; lstat reads a served one as a regular file and cannot open an unserved one | Refused as a link: `link-refused` from the verifier walk, an error from the builder, and the refusals discovery, entrypoint resolution, `PackageFiles.read` and the envelope's artifact check give a link; the plugin-side `ArtifactWriter.register` refuses it as an artifact | The same refusals as .NET, which refuses every reparse point (S19, S20) |
 | Store copy | The source changes during the copy; the process dies mid-copy | Re-verifying the staged copy; a staging directory whose owner process is gone | Deletes the staging copy; prune removes a dead owner's staging directory, never a live one's | `digest-mismatch: the package changed while it was being copied` |
 | Store prune | Another host has placed a package and not yet committed the lock that names it | The package directory is younger than the grace period | Prune leaves it | Nothing |
 | Store lock | Another process holds it | `.store.lock` refused (Windows), or `.store.owner` exists or is being deleted (`EEXIST`, `EPERM`, `EACCES`, `EBUSY`) | Retries every 50 ms for at most 10 s in all, releasing `.store.lock` between attempts | `StoreBusyError`, retryable, naming the owner it read |

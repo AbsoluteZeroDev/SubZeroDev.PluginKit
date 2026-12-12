@@ -87,12 +87,15 @@ public sealed class ArtifactWriter
         return WriteAsync(name, relativePath, bytes, mediaType ?? "application/json", cancellationToken);
     }
 
-    /// <summary>Records a file the plugin already wrote under the output directory.</summary>
+    /// <summary>
+    /// Records a file the plugin already wrote under the output directory. Links and other Windows reparse points,
+    /// such as cloud placeholders, are refused: a host refuses them as artifacts too.
+    /// </summary>
     public async Task<ArtifactReference> RegisterAsync(string name, string relativePath, string? mediaType = null, CancellationToken cancellationToken = default)
     {
         var full = Resolve(relativePath);
         var info = new FileInfo(full);
-        if (!info.Exists || info.LinkTarget is not null)
+        if (!info.Exists || info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
             throw new FileNotFoundException($"artifact {relativePath} is not a regular file in the output directory");
         }
