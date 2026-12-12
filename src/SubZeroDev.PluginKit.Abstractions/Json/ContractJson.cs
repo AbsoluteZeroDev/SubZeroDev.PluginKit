@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -20,8 +21,36 @@ public static class ContractJson
 
     private sealed class UtcTimestampConverter : JsonConverter<DateTimeOffset>
     {
-        public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            reader.GetDateTimeOffset();
+        public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TryGetDateTimeOffset(out var value))
+            {
+                return value;
+            }
+
+            // .NET has no leap second, so 23:59:60 UTC reads as the last tick of 23:59:59. Anything else that does
+            // not parse throws as before.
+            return LeapSecond(reader.GetString()!) ?? reader.GetDateTimeOffset();
+        }
+
+        private static DateTimeOffset? LeapSecond(string text)
+        {
+            // Only with an offset: without one the hour would be local time, and 23:59 UTC could not be checked.
+            var offset = text.EndsWith('Z') || text.EndsWith('z') || (text.Length >= 25 && text[^6] is '+' or '-');
+            if (!offset || text.Length < 20 || text[16] != ':' || text[17] != '6' || text[18] != '0')
+            {
+                return null;
+            }
+
+            var json = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(string.Concat(text.AsSpan(0, 17), "59", text.AsSpan(19))));
+            var reader = new Utf8JsonReader(json);
+            if (!reader.Read() || !reader.TryGetDateTimeOffset(out var value) || value.UtcDateTime is not { Hour: 23, Minute: 59 })
+            {
+                return null;
+            }
+
+            return new DateTimeOffset(value.Ticks - (value.Ticks % TimeSpan.TicksPerSecond) + TimeSpan.TicksPerSecond - 1, value.Offset);
+        }
 
         public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
             writer.WriteStringValue(FormatTimestamp(value));

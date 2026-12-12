@@ -219,6 +219,13 @@ describe('the envelope checks', () => {
     ]);
   });
 
+  for (const c of readVectors('envelope-timestamps.json').cases) {
+    test(`orders ${c.startedAt} and ${c.finishedAt} as written`, () => {
+      const check = EnvelopeValidator.check(envelope({ startedAt: c.startedAt, finishedAt: c.finishedAt, artifacts: [] }), expectation({ command: { ...command, artifacts: [] } }));
+      assert.deepEqual(check.problems, c.before ? ['finishedAt is before startedAt'] : []);
+    });
+  }
+
   test('compares timestamps at tick precision', () => {
     const check = EnvelopeValidator.check(envelope({
       startedAt: '2026-12-12T00:00:00.12345678Z',

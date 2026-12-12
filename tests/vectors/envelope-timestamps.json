@@ -1,0 +1,50 @@
+{
+  "description": "Whether an envelope's finishedAt is before its startedAt. Both hosts compare the written text at .NET's tick precision: the fraction is cut or padded to seven digits, and a leap second (23:59:60) sorts after every instant of 23:59:59 and before the next minute.",
+  "cases": [
+    {
+      "startedAt": "2026-12-12T00:00:00Z",
+      "finishedAt": "2026-12-12T00:00:01Z",
+      "before": false
+    },
+    {
+      "startedAt": "2026-12-12T00:00:02Z",
+      "finishedAt": "2026-12-12T00:00:01.9999999Z",
+      "before": true
+    },
+    {
+      "startedAt": "2026-12-12T00:00:00.12345678Z",
+      "finishedAt": "2026-12-12T00:00:00.12345671Z",
+      "before": false
+    },
+    {
+      "startedAt": "2026-12-12T00:00:00.1234568Z",
+      "finishedAt": "2026-12-12T00:00:00.12345679Z",
+      "before": true
+    },
+    {
+      "startedAt": "2016-12-31T23:59:59Z",
+      "finishedAt": "2016-12-31T23:59:60Z",
+      "before": false
+    },
+    {
+      "startedAt": "2016-12-31T23:59:60Z",
+      "finishedAt": "2016-12-31T23:59:59.9999999Z",
+      "before": true
+    },
+    {
+      "startedAt": "2016-12-31T23:59:60.5Z",
+      "finishedAt": "2016-12-31T23:59:60.2Z",
+      "before": true
+    },
+    {
+      "startedAt": "2016-12-31T23:59:60.9999999Z",
+      "finishedAt": "2016-12-31T23:59:60.99999999Z",
+      "before": false
+    },
+    {
+      "startedAt": "2016-12-31T23:59:60.5Z",
+      "finishedAt": "2017-01-01T00:00:00Z",
+      "before": false
+    }
+  ]
+}

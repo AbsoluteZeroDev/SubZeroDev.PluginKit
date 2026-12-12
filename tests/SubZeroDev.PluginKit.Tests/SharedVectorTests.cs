@@ -46,6 +46,8 @@ public sealed class SharedVectorTests
 
     public static TheoryData<int> TimestampCases() => Indexes("timestamps.json", "cases");
 
+    public static TheoryData<int> EnvelopeTimestampCases() => Indexes("envelope-timestamps.json", "cases");
+
     public static TheoryData<int> DescriptorCases() => Indexes("package-descriptors.json", "cases");
 
     public static TheoryData<int> RefusedDescriptors() => Indexes("package-descriptors.json", "refused");
@@ -193,6 +195,40 @@ public sealed class SharedVectorTests
         var c = Vectors("timestamps.json").GetProperty("cases")[index];
         var instant = DateTimeOffset.Parse(c.GetProperty("input").GetString()!, CultureInfo.InvariantCulture);
         Assert.Equal(c.GetProperty("output").GetString(), ContractJson.FormatTimestamp(instant));
+    }
+
+    [Theory]
+    [MemberData(nameof(EnvelopeTimestampCases))]
+    public void Envelope_timestamps_are_ordered_as_written(int index)
+    {
+        var c = Vectors("envelope-timestamps.json").GetProperty("cases")[index];
+        var envelope = JsonSerializer.SerializeToElement(new
+        {
+            schemaVersion = "1.0.0",
+            plugin = new { id = "fixture.tools", version = "1.0.0" },
+            command = "report",
+            status = "succeeded",
+            summary = "Wrote the report.",
+            startedAt = c.GetProperty("startedAt").GetString(),
+            finishedAt = c.GetProperty("finishedAt").GetString(),
+            data = new { },
+            warnings = Array.Empty<object>(),
+            errors = Array.Empty<object>(),
+            artifacts = Array.Empty<object>(),
+            metrics = new { },
+            exitCode = 0,
+        });
+        var expectation = new EnvelopeExpectation
+        {
+            Plugin = new PluginReference("fixture.tools", "1.0.0"),
+            Command = new PluginCommand { Id = "report", Description = "Write a report.", Idempotency = "idempotent" },
+            ExitCode = 0,
+            OutputDirectory = Path.GetTempPath(),
+        };
+
+        var check = EnvelopeValidator.Check(envelope, expectation);
+
+        Assert.Equal<string>(c.GetProperty("before").GetBoolean() ? ["finishedAt is before startedAt"] : [], check.Problems);
     }
 
     [Theory]

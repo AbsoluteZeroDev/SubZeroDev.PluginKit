@@ -375,6 +375,11 @@ const EnvelopeValidator: {
 The invocation surface lives in three modules: `host/invocation` (binding and entrypoint resolution),
 `host/envelope` (schemas and the envelope check) and `host/invoker` (the process invoker).
 
+Both hosts compare `finishedAt` with `startedAt` on the text the plugin wrote, at .NET's tick precision: the
+fraction is cut or padded to seven digits. A leap second (`23:59:60`) therefore sorts after all of `23:59:59`
+and before the next minute. .NET's reader, which has no leap second, reads `23:59:60` UTC as the last tick of
+`23:59:59`. The shared vector `tests/vectors/envelope-timestamps.json` pins the comparison.
+
 Where the Node invoker differs from .NET:
 
 - `InvocationRequest` has no output directory, as the .NET argument vector has none: the output directory
