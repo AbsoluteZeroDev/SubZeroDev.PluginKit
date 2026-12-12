@@ -162,3 +162,55 @@ Acceptance:
 - S14.3 A packed tarball, installed into an empty project on Windows and Linux in CI, runs the S13 install-start-invoke test from the installed package.
 - S14.4 The README documents the host, the helper and how to allow it under endpoint protection.
 Out of scope: signing the helper.
+
+From S15 on, the slices close the defects the S8–S14 reviews found but left out of scope. Each is fixed in
+both hosts where both have it.
+
+## S15 — Links in parent directories
+Status: done
+Delivers: as a host, I never read or hash a file outside the package or the output directory through a
+linked parent directory.
+Touches: `host/envelope`, `host/files`, .NET `EnvelopeValidator`, `PackageFiles`, `PackageVerifier`
+Depends on: S12
+Acceptance:
+- S15.1 An artifact whose path runs through a directory link or junction that leaves the output directory is
+  `artifact {name} path escapes the output directory` in both hosts, and its target is never opened.
+- S15.2 .NET `PackageFiles.ReadAsync` and the manifest and extension reads refuse a path whose parent
+  directories, once links and junctions are followed, leave the package, with Node's message.
+- S15.3 A link inside the output directory or package that stays inside is still followed in both hosts.
+Out of scope: a link swapped in after the check (the plugin has exited when its envelope is checked).
+
+## S16 — Uninstall checks every locked plugin
+Status: todo
+Delivers: as a host, I cannot uninstall a plugin that another locked plugin requires, whatever else in the
+lock fails to verify.
+Touches: `host/lifecycle`, .NET `PluginHost`
+Depends on: S13
+Acceptance:
+- S16.1 With a locked plugin that no longer verifies listed before a dependent, uninstalling the dependency is
+  refused with `{dependent} requires {id}` in both hosts.
+- S16.2 Uninstalling the plugin that no longer verifies still succeeds; install still fails on the first
+  locked plugin that no longer verifies, with the same reason as before.
+Out of scope: reading dependencies from a package that no longer verifies.
+
+## S17 — Deep dependency chains
+Status: todo
+Delivers: as a host, I resolve a chain of thousands of plugins without exhausting the stack.
+Touches: `host/resolver`, .NET `PluginResolver`
+Depends on: S11
+Acceptance:
+- S17.1 The topological order is computed without recursion in both resolvers and is unchanged for the
+  shared resolution vectors.
+- S17.2 A chain of 20,000 plugins resolves in both hosts, dependencies first.
+Out of scope: other recursion in the hosts.
+
+## S18 — Leap-second timestamps
+Status: todo
+Delivers: as a host, I check an envelope stamped during a leap second instead of failing on it.
+Touches: `json` (.NET `ContractJson`), .NET `EnvelopeValidator`
+Depends on: S12
+Acceptance:
+- S18.1 .NET reads a contract timestamp at `23:59:60` UTC as the last tick of `23:59:59`, and no longer throws.
+- S18.2 `finishedAt` is compared with `startedAt` on the written text at tick precision in both hosts, so
+  both give the same problems for the same envelope, a leap second included.
+Out of scope: leap seconds anywhere but `23:59:60` UTC, which the contract's format rejects.

@@ -241,10 +241,13 @@ const PackageDiscovery: { scan(directory: string): readonly { readonly directory
 
 `PackageVerifier.linkCount` stays public in Node on every platform; .NET exposes its counterpart only on
 Windows. Both walk the package as a stack of directories, each listed in the order the file system returns,
-so when several files are unlisted the one named can differ between file systems. Node's `PackageFiles.read`
-and its manifest and extension reads also refuse a path whose parent directories, once links and junctions
-are followed, leave the package (`{path} resolves outside the package`); .NET checks the path only
-lexically. `PackageDiscovery` lives in `host/discovery`.
+so when several files are unlisted the one named can differ between file systems. In both hosts
+`PackageFiles.read` and the manifest and extension reads also refuse a path whose parent directories, once
+links and junctions are followed, leave the package (`{path} resolves outside the package`), and the envelope
+check holds an artifact's path to the output directory the same way. A parent that does not exist is not
+judged there (the read then fails as missing); one that cannot be resolved, such as a link loop, is judged
+outside. `PackageDiscovery` lives in
+`host/discovery`.
 
 ### Policy and resolution
 

@@ -391,7 +391,8 @@ public static class PackageVerifier
     private static async Task<JsonDocument?> ReadJsonInsideAsync(string root, string relativePath, CancellationToken cancellationToken)
     {
         var full = Path.GetFullPath(Path.Combine(root, relativePath));
-        if (!IsInside(root, full))
+        // Lexically inside, and inside once a linked parent directory is followed.
+        if (!IsInside(root, full) || !PackageFiles.IsReallyInside(root, full))
         {
             return null;
         }
