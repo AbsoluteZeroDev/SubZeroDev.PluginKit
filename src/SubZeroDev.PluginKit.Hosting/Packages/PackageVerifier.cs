@@ -404,24 +404,58 @@ public static class PackageVerifier
     private sealed class LinkRefusedException(string message) : Exception(message);
 }
 
-/// <summary>Hard-link detection. Windows reads the link count from the file handle; elsewhere it is not detected (documented limitation).</summary>
+/// <summary>
+/// Hard-link detection: the link count of the file as opened for hashing, so the check and the read are one file.
+/// Windows reads it with <c>GetFileInformationByHandle</c>, Linux with <c>statx</c> and Apple platforms with
+/// <c>fstat</c>. Another platform cannot verify a package: the count is refused rather than assumed.
+/// </summary>
 internal static partial class HardLinks
 {
+    private const int AtEmptyPath = 0x1000;
+    private const uint StatxNlink = 0x4;
+
     public static uint Count(SafeFileHandle handle)
     {
-        if (!OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows())
         {
-            return 1;
+            return GetFileInformationByHandle(handle, out var information) ? information.NumberOfLinks : throw Unreadable();
         }
 
-        return GetFileInformationByHandle(handle, out var information)
-            ? information.NumberOfLinks
-            : throw new IOException("Could not read the file's link count.", System.Runtime.InteropServices.Marshal.GetLastPInvokeError());
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsAndroid())
+        {
+            return Statx(handle, "", AtEmptyPath, StatxNlink, out var status) == 0 && (status.Mask & StatxNlink) != 0
+                ? status.Nlink
+                : throw Unreadable();
+        }
+
+        if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS())
+        {
+            // On x64 the unsuffixed fstat fills the old 32-bit-inode layout; arm64 has only the 64-bit one.
+            var result = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64
+                ? FStatInode64(handle, out var status)
+                : FStat(handle, out status);
+            return result == 0 ? status.Nlink : throw Unreadable();
+        }
+
+        throw new PlatformNotSupportedException("The link count of a package file cannot be read on this platform.");
     }
+
+    private static IOException Unreadable() =>
+        new("Could not read the file's link count.", System.Runtime.InteropServices.Marshal.GetLastPInvokeError());
 
     [System.Runtime.InteropServices.LibraryImport("kernel32.dll", SetLastError = true)]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static partial bool GetFileInformationByHandle(SafeFileHandle handle, out ByHandleFileInformation information);
+
+    // The descriptor is an int; a SafeFileHandle on Unix holds it, passed in the same register.
+    [System.Runtime.InteropServices.LibraryImport("libc", EntryPoint = "statx", SetLastError = true, StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf8)]
+    private static partial int Statx(SafeFileHandle directory, string path, int flags, uint mask, out StatxBuffer status);
+
+    [System.Runtime.InteropServices.LibraryImport("libc", EntryPoint = "fstat", SetLastError = true)]
+    private static partial int FStat(SafeFileHandle handle, out DarwinStat status);
+
+    [System.Runtime.InteropServices.LibraryImport("libc", EntryPoint = "fstat$INODE64", SetLastError = true)]
+    private static partial int FStatInode64(SafeFileHandle handle, out DarwinStat status);
 
     // FILETIME is two DWORDs, so the native struct is 4-byte packed.
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 4)]
@@ -437,5 +471,24 @@ internal static partial class HardLinks
         public uint NumberOfLinks;
         public uint FileIndexHigh;
         public uint FileIndexLow;
+    }
+
+    // struct statx is 256 bytes with the same layout on every Linux architecture: stx_mask at 0, stx_nlink at 16.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 256)]
+    private struct StatxBuffer
+    {
+        [System.Runtime.InteropServices.FieldOffset(0)]
+        public uint Mask;
+
+        [System.Runtime.InteropServices.FieldOffset(16)]
+        public uint Nlink;
+    }
+
+    // Darwin's 64-bit-inode struct stat is 144 bytes: st_dev (int) at 0, st_mode (ushort) at 4, st_nlink (ushort) at 6.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 144)]
+    private struct DarwinStat
+    {
+        [System.Runtime.InteropServices.FieldOffset(6)]
+        public ushort Nlink;
     }
 }

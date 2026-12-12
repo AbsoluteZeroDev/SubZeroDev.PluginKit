@@ -192,7 +192,7 @@ plugin is Active.
 | Boundary | What fails | Detected by | What the host does | What the caller sees |
 | --- | --- | --- | --- | --- |
 | Package directory | Missing, malformed, tampered, linked, unlisted or oversized files | The verifier's checks, in the .NET order | Refuses the package; nothing is copied or committed | The verifier outcome and detail, as the reason on the slot or install result |
-| Hard links | A listed file with more than one link | `nlink` from `fstat` on the file as opened for hashing, in the digest phase, on every platform, so the check and the read are one file | `link-refused`, at the point in the check order where .NET reports it | Stricter than .NET on POSIX, where .NET counts no links; recorded as a decision |
+| Hard links | A listed file with more than one link | `nlink` from `fstat` on the file as opened for hashing, in the digest phase, on every platform, so the check and the read are one file | `link-refused`, at the point in the check order where .NET reports it | The same as .NET, which counts links on every platform since S21 (`statx` on Linux, `fstat` on Apple platforms) |
 | Reparse points | A Windows reparse point that is neither a symbolic link nor a junction (a cloud placeholder, say) | The parent directory's listing, where libuv marks every entry with `FILE_ATTRIBUTE_REPARSE_POINT` as a link; lstat reads a served one as a regular file and cannot open an unserved one | Refused as a link: `link-refused` from the verifier walk, an error from the builder, and the refusals discovery, entrypoint resolution, `PackageFiles.read` and the envelope's artifact check give a link; the plugin-side `ArtifactWriter.register` refuses it as an artifact | The same refusals as .NET, which refuses every reparse point (S19, S20) |
 | Store copy | The source changes during the copy; the process dies mid-copy | Re-verifying the staged copy; a staging directory whose owner process is gone | Deletes the staging copy; prune removes a dead owner's staging directory, never a live one's | `digest-mismatch: the package changed while it was being copied` |
 | Store prune | Another host has placed a package and not yet committed the lock that names it | The package directory is younger than the grace period | Prune leaves it | Nothing |
@@ -278,9 +278,8 @@ unchanged running host. A failed invocation leaves its output and cache director
 | The job helper's start | The plugin is created inside the job (`PROC_THREAD_ATTRIBUTE_JOB_LIST`) | Start suspended, assign, resume, as .NET does: a helper that dies between start and assign leaves a suspended process outside any job |
 | Ending a POSIX plugin | SIGINT to the plugin, then SIGKILL to its process group | Walking the process table by parent id, as .NET's tree kill does: Linux and macOS read it differently, and it misses orphans reparented to init, which the group still holds |
 | Reparse points | Refused from the parent directory's listing, which marks every one as a link | Trusting lstat: it reads a cloud placeholder or a deduplicated file as a regular file, and throws `EACCES` on a reparse point no filter serves. Asking the job helper per file, the design's first idea: a process per file, for an answer the listing already gives |
-| Hard links | Refused on every platform | Counting them on Windows only, as .NET does: Node reads the link count everywhere at no cost, and a hard link into a stored package is how its bytes change after verification |
+| Hard links | Refused on every platform, by both hosts (S21) | Counting them on Windows only, as .NET did before S21: Node reads the link count everywhere at no cost, and a hard link into a stored package is how its bytes change after verification. .NET on a platform other than Windows, Linux or Apple's throws rather than assume one link |
 
 ## Open questions
 
-1. **The .NET hard-link gap.** Whether the .NET verifier should count links on POSIX too, so both hosts refuse
-   the same packages there. It is a .NET change outside this plan.
+None. The .NET hard-link gap was closed by S21: the .NET verifier counts links on POSIX too.

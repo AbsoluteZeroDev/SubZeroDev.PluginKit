@@ -248,3 +248,20 @@ Out of scope: the .NET hard-link gap (Open questions).
 Evidence: on Windows both suites give a file a third-party reparse tag and see `register` refuse it; the .NET
 test fails without the attribute check. A served placeholder cannot be made in a test, so the Node check is
 covered by S19's listing tests.
+
+## S21 — Hard links refused by .NET on POSIX
+Status: done
+Delivers: as a host owner, the .NET verifier refuses a listed file with a second hard link on Linux and macOS
+too, so both hosts refuse the same packages on every platform.
+Touches: `PackageVerifier` (`HardLinks`, .NET); the CI build matrix (a macOS leg)
+Depends on: S10
+Acceptance:
+- S21.1 .NET `PackageVerifier` reads the link count from the handle it hashes on every supported platform:
+  `GetFileInformationByHandle` on Windows, `statx` on Linux, `fstat` on Apple platforms. A count above one is
+  `link-refused` (`{path} is a hard link`), at the same point in the check order as before.
+- S21.2 On any other platform, or when the count cannot be read, verification throws instead of assuming one link.
+- S21.3 The .NET tests run on Windows, Linux and macOS in CI, and a package whose listed file has a second hard
+  link is refused on each.
+Out of scope: the Node host, which already counts links everywhere (S10.2).
+Evidence: `HardLinkTests` on all three CI legs; a copy of the corpus package `P01-release-valid` verifies,
+and the same copy with a second link to `bin/report-tools` is `link-refused`.
