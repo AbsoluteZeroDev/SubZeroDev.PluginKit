@@ -162,9 +162,9 @@ public static class PackageFiles
     // The most links one resolution follows: Windows stops at 63 reparse points, Linux at 40.
     private const int MaxLinks = 63;
 
-    // The path with every link and junction in it followed, as POSIX realpath gives it. Each segment is
-    // resolved against the real path built so far, so a `..` in a link target leaves the link's real
-    // directory, not its lexical one. Missing when a component does not exist; Path null when the path
+    // The path with every link and junction in it followed, as the operating system resolves it. Each
+    // segment is resolved against the real path built so far, so on Linux and macOS a `..` in a link target
+    // leaves the real directory the link leads to, not the link's own. Missing when a component does not exist; Path null when the path
     // cannot be resolved.
     private static (string? Path, bool Missing) RealPath(string fullPath)
     {
@@ -212,6 +212,13 @@ public static class PackageFiles
             if (target is null)
             {
                 return (null, false);
+            }
+
+            // Windows takes a `..` in a link target as text, against the directory that holds the link;
+            // POSIX resolves it against the target's real directory, segment by segment, as below.
+            if (OperatingSystem.IsWindows())
+            {
+                target = Path.GetFullPath(Path.IsPathRooted(target) ? target : Path.Combine(current, target));
             }
 
             if (Path.IsPathRooted(target))

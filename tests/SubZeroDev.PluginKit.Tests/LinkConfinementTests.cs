@@ -65,9 +65,10 @@ public sealed class LinkConfinementTests : IDisposable
     }
 
     [Fact]
-    public void A_dot_dot_in_a_link_target_leaves_the_real_directory_of_the_link()
+    public void A_dot_dot_in_a_link_target_is_resolved_as_the_operating_system_resolves_it()
     {
-        // out/hop -> ../outside/deep, and out/up -> hop/.. : lexically out/up is out, really it is outside.
+        // out/hop -> ../outside/deep, and out/up -> hop/.. : on Linux and macOS out/up is really outside,
+        // while Windows takes the .. as text and reads out/up as out, where there is no secret.txt.
         Write(Path.Combine("outside", "secret.txt"), "ok\n");
         Directory.CreateDirectory(Path.Combine(root, "outside", "deep"));
         Directory.CreateDirectory(Path.Combine(root, "out"));
@@ -79,7 +80,9 @@ public sealed class LinkConfinementTests : IDisposable
 
         var check = EnvelopeValidator.Check(Envelope("up/secret.txt", "ok\n"), Expectation());
 
-        Assert.Equal(["artifact report path escapes the output directory"], check.Problems);
+        Assert.Equal(
+            [OperatingSystem.IsWindows() ? "artifact report is missing or is a link" : "artifact report path escapes the output directory"],
+            check.Problems);
     }
 
     [Fact]

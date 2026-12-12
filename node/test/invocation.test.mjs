@@ -311,8 +311,9 @@ describe('the envelope checks', () => {
     }
   };
 
-  test('resolves a .. in a link target from the real directory of the link', (t) => {
-    // out/hop -> ../outside/deep, and out/up -> hop/.. : lexically out/up is out, really it is outside.
+  test('resolves a .. in a link target as the operating system resolves it', (t) => {
+    // out/hop -> ../outside/deep, and out/up -> hop/.. : on Linux and macOS out/up is really outside,
+    // while Windows takes the .. as text and reads out/up as out, where there is no secret.txt.
     write(join('outside', 'secret.txt'), 'ok\n');
     mkdirSync(join(root, 'outside', 'deep'), { recursive: true });
     mkdirSync(join(root, 'out'), { recursive: true });
@@ -320,7 +321,9 @@ describe('the envelope checks', () => {
     if (!relativeLink(t, 'hop/..', join(root, 'out', 'up'))) return;
     const sha256 = createHash('sha256').update('ok\n').digest('hex');
     const check = EnvelopeValidator.check(envelope({ artifacts: [{ name: 'report', path: 'up/secret.txt', bytes: 3, sha256 }] }), expectation());
-    assert.deepEqual(check.problems, ['artifact report path escapes the output directory']);
+    assert.deepEqual(check.problems, [process.platform === 'win32'
+      ? 'artifact report is missing or is a link'
+      : 'artifact report path escapes the output directory']);
   });
 
   test('follows a relative link that stays inside the output directory', (t) => {
