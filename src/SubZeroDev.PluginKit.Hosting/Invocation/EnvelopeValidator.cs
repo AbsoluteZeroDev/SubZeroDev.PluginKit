@@ -147,6 +147,14 @@ public static partial class EnvelopeValidator
                 continue;
             }
 
+            // A parent directory that is a link or junction can lead out of the output directory even
+            // though the path is lexically inside it; the link check below sees only the last component.
+            if (!PackageFiles.IsReallyInside(output, full))
+            {
+                problems.Add($"artifact {artifact.Name} path escapes the output directory");
+                continue;
+            }
+
             var info = new FileInfo(full);
             if (!info.Exists || info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {

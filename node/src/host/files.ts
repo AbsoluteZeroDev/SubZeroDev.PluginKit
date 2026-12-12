@@ -2,7 +2,7 @@
 // PackageFiles: the same refusals with the same messages. A release package's file is hashed again as it is
 // read, so a file swapped after verification is never used.
 import { createHash } from 'node:crypto';
-import { constants, statSync } from 'node:fs';
+import { constants, realpathSync, statSync } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { PackageModes, type PackageDescriptor, type PackageFile } from '../package.js';
@@ -21,21 +21,35 @@ export class PackageFileError extends Error {
 // such flag; there the lstat before the open is the check, as in .NET.
 const openNoFollow = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
 
-/** Whether `fullPath` is `root` or under it, as .NET's `PackageVerifier.IsInside` judges it. */
 /**
  * Whether `fullPath`, whose parent directories may be links or junctions, still lies inside `root` once they
  * are followed. A parent that does not exist is not judged here; reading the file then fails as missing.
  */
 export async function isReallyInside(root: string, fullPath: string): Promise<boolean> {
-  let parent: string;
   try {
-    parent = await realpath(dirname(fullPath));
-  } catch {
-    return true;
+    return isInside(await realpath(root), await realpath(dirname(fullPath)));
+  } catch (error) {
+    return isMissing(error);
   }
-  return isInside(await realpath(root), parent);
 }
 
+/** `isReallyInside`, synchronously. */
+export function isReallyInsideSync(root: string, fullPath: string): boolean {
+  try {
+    return isInside(realpathSync.native(root), realpathSync.native(dirname(fullPath)));
+  } catch (error) {
+    return isMissing(error);
+  }
+}
+
+// A parent that does not exist is not judged: reading the file then fails as missing. One that cannot be
+// resolved for another reason (a link loop, links nested too deep, no access) is judged outside.
+function isMissing(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
+/** Whether `fullPath` is `root` or under it, as .NET's `PackageVerifier.IsInside` judges it. */
 export function isInside(root: string, fullPath: string): boolean {
   const path = relative(root, fullPath);
   return path !== '..' && !path.startsWith('../') && !path.startsWith('..\\') && !isAbsolute(path);

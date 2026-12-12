@@ -273,6 +273,74 @@ describe('the envelope checks', () => {
     assert.deepEqual(check.problems, ['artifact report is missing or is a link']);
   });
 
+  test('refuses an artifact under a directory linked out of the output directory', (t) => {
+    const outside = join(root, 'outside');
+    write(join('outside', 'secret.txt'), 'ok\n');
+    mkdirSync(join(root, 'out'), { recursive: true });
+    try {
+      symlinkSync(outside, join(root, 'out', 'linked'), 'junction');
+    } catch {
+      t.skip('this account cannot create a directory link');
+      return;
+    }
+    const sha256 = createHash('sha256').update('ok\n').digest('hex');
+    const check = EnvelopeValidator.check(envelope({ artifacts: [{ name: 'report', path: 'linked/secret.txt', bytes: 3, sha256 }] }), expectation());
+    assert.deepEqual(check.problems, ['artifact report path escapes the output directory']);
+  });
+
+  test('follows a directory link that stays inside the output directory', (t) => {
+    const good = artifact('report', 'real/report.txt', 'ok\n');
+    try {
+      symlinkSync(join(root, 'out', 'real'), join(root, 'out', 'alias'), 'junction');
+    } catch {
+      t.skip('this account cannot create a directory link');
+      return;
+    }
+    const check = EnvelopeValidator.check(envelope({ artifacts: [{ ...good, path: 'alias/report.txt' }] }), expectation());
+    assert.deepEqual(check.problems, []);
+  });
+
+  // Relative directory symbolic links: Windows lets only an elevated account or developer mode make them.
+  const relativeLink = (t, target, link) => {
+    try {
+      symlinkSync(target, link, 'dir');
+      return true;
+    } catch {
+      t.skip('this account cannot create a symbolic link');
+      return false;
+    }
+  };
+
+  test('resolves a .. in a link target as the operating system resolves it', (t) => {
+    // out/hop -> ../outside/deep, and out/up -> hop/.. : on Linux and macOS out/up is really outside,
+    // while Windows takes the .. as text and reads out/up as out, where there is no secret.txt.
+    write(join('outside', 'secret.txt'), 'ok\n');
+    mkdirSync(join(root, 'outside', 'deep'), { recursive: true });
+    mkdirSync(join(root, 'out'), { recursive: true });
+    if (!relativeLink(t, join('..', 'outside', 'deep'), join(root, 'out', 'hop'))) return;
+    if (!relativeLink(t, 'hop/..', join(root, 'out', 'up'))) return;
+    const sha256 = createHash('sha256').update('ok\n').digest('hex');
+    const check = EnvelopeValidator.check(envelope({ artifacts: [{ name: 'report', path: 'up/secret.txt', bytes: 3, sha256 }] }), expectation());
+    assert.deepEqual(check.problems, [process.platform === 'win32'
+      ? 'artifact report is missing or is a link'
+      : 'artifact report path escapes the output directory']);
+  });
+
+  test('follows a relative link that stays inside the output directory', (t) => {
+    const good = artifact('report', 'real/report.txt', 'ok\n');
+    if (!relativeLink(t, 'real', join(root, 'out', 'alias'))) return;
+    const check = EnvelopeValidator.check(envelope({ artifacts: [{ ...good, path: 'alias/report.txt' }] }), expectation());
+    assert.deepEqual(check.problems, []);
+  });
+
+  test('judges a link loop in a parent directory outside the output directory', (t) => {
+    mkdirSync(join(root, 'out'), { recursive: true });
+    if (!relativeLink(t, 'loop', join(root, 'out', 'loop'))) return;
+    const sha256 = createHash('sha256').update('ok\n').digest('hex');
+    const check = EnvelopeValidator.check(envelope({ artifacts: [{ name: 'report', path: 'loop/report.txt', bytes: 3, sha256 }] }), expectation());
+    assert.deepEqual(check.problems, ['artifact report path escapes the output directory']);
+  });
+
   test('does not ask a failed run for its required artifacts or its output schema', () => {
     const set = new SchemaSet().add({ $id: 'urn:test:out', type: 'object', required: ['lines'], properties: { lines: { type: 'integer' } } });
     const failed = envelope({ status: 'failed', exitCode: 3, errors: [{ code: 'broke', message: 'It broke.', retryable: false }] });

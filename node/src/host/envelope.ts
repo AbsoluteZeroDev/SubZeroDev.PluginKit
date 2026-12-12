@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { parseStrictJson, type JsonValue } from '../json.js';
 import { EnvelopeStatus, type PluginCommand, type ResultEnvelope } from '../model.js';
 import { validateContract, type SchemaSet } from '../schemas/index.js';
-import { PackageFileError, PackageFiles } from './files.js';
+import { isReallyInsideSync, PackageFileError, PackageFiles } from './files.js';
 
 /** A command's input or output schema: a set that holds it, and its `$id` there. */
 export interface CommandSchema {
@@ -138,6 +138,12 @@ function checkArtifacts(envelope: ResultEnvelope, expectation: EnvelopeExpectati
       full = PackageFiles.resolveInside(output, artifact.path);
     } catch (error) {
       if (!(error instanceof PackageFileError)) throw error;
+      problems.push(`artifact ${artifact.name} path escapes the output directory`);
+      continue;
+    }
+    // A parent directory that is a link or junction can lead out of the output directory even though the
+    // path is lexically inside it; lstat and O_NOFOLLOW guard only the last component.
+    if (!isReallyInsideSync(output, full)) {
       problems.push(`artifact ${artifact.name} path escapes the output directory`);
       continue;
     }
