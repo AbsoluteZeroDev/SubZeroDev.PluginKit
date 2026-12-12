@@ -388,20 +388,33 @@ function stronglyConnected(vertices: readonly number[], edges: (v: number) => nu
   return components;
 }
 
-/** Dependencies first; ties keep input order. The resolved set is acyclic by construction. */
+/**
+ * Dependencies first; ties keep input order. The resolved set is acyclic by construction. A depth-first
+ * post-order kept on an explicit stack, so a deep chain cannot overflow the call stack.
+ */
 function topologicalOrder(vertices: readonly number[], dependencies: (v: number) => number[]): number[] {
   const order: number[] = [];
-  const done = new Set<number>();
-  const visiting = new Set<number>();
-  const visit = (v: number): void => {
-    if (done.has(v) || visiting.has(v)) return;
-    visiting.add(v);
-    for (const d of dependencies(v)) visit(d);
-    visiting.delete(v);
-    done.add(v);
-    order.push(v);
-  };
+  const seen = new Set<number>();
+  for (const root of [...vertices].sort((a, b) => a - b)) {
+    if (seen.has(root)) continue;
+    seen.add(root);
+    const work: { vertex: number; next: number[]; position: number }[] = [{ vertex: root, next: dependencies(root), position: 0 }];
+    while (work.length > 0) {
+      const top = work[work.length - 1]!;
+      if (top.position < top.next.length) {
+        const d = top.next[top.position++]!;
+        if (!seen.has(d)) {
+          seen.add(d);
+          work.push({ vertex: d, next: dependencies(d), position: 0 });
+        }
 
-  for (const v of [...vertices].sort((a, b) => a - b)) visit(v);
+        continue;
+      }
+
+      work.pop();
+      order.push(top.vertex);
+    }
+  }
+
   return order;
 }

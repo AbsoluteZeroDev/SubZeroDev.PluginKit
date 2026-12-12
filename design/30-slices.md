@@ -194,7 +194,7 @@ Acceptance:
 Out of scope: reading dependencies from a package that no longer verifies.
 
 ## S17 — Deep dependency chains
-Status: todo
+Status: done
 Delivers: as a host, I resolve a chain of thousands of plugins without exhausting the stack.
 Touches: `host/resolver`, .NET `PluginResolver`
 Depends on: S11

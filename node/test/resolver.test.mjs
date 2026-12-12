@@ -58,6 +58,29 @@ describe('shared resolution cases', () => {
 describe('PluginResolver', () => {
   const r01 = corpus.find((c) => c.id.startsWith('R01'));
 
+  test('a chain of 20,000 plugins resolves, dependencies first', () => {
+    // Listed last-first, so the order starts at the far end of the chain and walks all of it.
+    const count = 20_000;
+    const id = (i) => `p${String(i).padStart(5, '0')}`;
+    const host = { hostId: 'chain', hostApi: '1.0.0', profile: '1.0.0', allowPrerelease: false, points: [] };
+    const candidates = [];
+    for (let i = count - 1; i >= 0; i--) {
+      candidates.push(resolutionCandidate({
+        schemaVersion: '1.0.0',
+        pluginId: id(i),
+        pluginVersion: '1.0.0',
+        requires: { hostId: 'chain', hostApi: '>=1.0.0', pluginContractProfile: '1.0.0' },
+        dependencies: i === 0 ? [] : [{ id: id(i - 1), range: '>=1.0.0' }],
+        contributions: [],
+      }, []));
+    }
+
+    const result = PluginResolver.resolve(host, candidates);
+    assert.equal(result.outcomes.filter((o) => o.state === ResolutionStates.Resolved).length, count);
+    const order = result.activationOrder.map((c) => c.descriptor.pluginId);
+    assert.deepEqual(order, Array.from({ length: count }, (_, i) => id(i)));
+  });
+
   test('a result is frozen, and an outcome without disabled contributions has an empty list', () => {
     const result = PluginResolver.resolve(r01.host, r01.candidates.map(candidate));
     assert.ok(Object.isFrozen(result.outcomes) && Object.isFrozen(result.activationOrder));
