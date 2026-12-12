@@ -721,9 +721,12 @@ public sealed class PluginHost : IAsyncDisposable
         return verification.Descriptor!.Mode != entry.Mode ? "mode-mismatch: the package mode differs from the lock" : null;
     }
 
+    // Every locked plugin that still verifies, and the first problem with one that does not. All of them are
+    // verified, so that uninstall sees a dependent listed after a broken entry.
     private async Task<(List<PackageVerification> Verified, string? Problem)> VerifyLockedAsync(PluginLock pluginLock, CancellationToken cancellationToken)
     {
         var verified = new List<PackageVerification>();
+        string? problem = null;
         foreach (var entry in pluginLock.Plugins)
         {
             PackageVerification verification;
@@ -733,19 +736,21 @@ public sealed class PluginHost : IAsyncDisposable
             }
             catch (PackageFileException exception)
             {
-                return (verified, $"{entry.Id}: {exception.Message}");
+                problem ??= $"{entry.Id}: {exception.Message}";
+                continue;
             }
 
             var mismatch = LockMismatch(entry, verification);
             if (mismatch is not null)
             {
-                return (verified, $"locked plugin {entry.Id} no longer verifies: {mismatch}");
+                problem ??= $"locked plugin {entry.Id} no longer verifies: {mismatch}";
+                continue;
             }
 
             verified.Add(verification);
         }
 
-        return (verified, null);
+        return (verified, problem);
     }
 
     private async Task ActivateOneAsync(Slot slot, CancellationToken cancellationToken)
