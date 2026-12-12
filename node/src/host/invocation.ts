@@ -4,7 +4,7 @@
 import { lstatSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { PluginManifest } from '../model.js';
-import { isInside, PackageFileError, PackageFiles } from './files.js';
+import { isInside, isReparsePointSync, PackageFileError, PackageFiles } from './files.js';
 
 /** One runtime a manifest offers. Members carry the wire names. */
 export interface PluginRuntime {
@@ -146,11 +146,12 @@ function trimWindowsName(path: string): string {
   return name.length === 0 ? path : join(dirname(path), name);
 }
 
-// A regular file that is not itself a link, as .NET's FileInfo judges it (Exists, no LinkTarget).
+// A regular file that is not itself a link or reparse point, as .NET's FileInfo judges it (Exists, no
+// LinkTarget, no ReparsePoint attribute).
 function isPlainFile(path: string): boolean {
   try {
     const info = lstatSync(path);
-    return info.isFile() && !info.isSymbolicLink();
+    return info.isFile() && !info.isSymbolicLink() && !isReparsePointSync(path);
   } catch {
     return false;
   }

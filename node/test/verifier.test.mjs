@@ -5,9 +5,10 @@ import { cpSync, linkSync, mkdirSync, mkdtempSync, renameSync, readFileSync, rmS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { PackageFileError, PackageFiles } from '../dist/host/files.js';
+import { isReparsePoint, isReparsePointSync, PackageFileError, PackageFiles } from '../dist/host/files.js';
 import { PackageOutcomes, PackageVerifier } from '../dist/host/verifier.js';
 import { contractPath, readContract, readVectors } from './corpus.mjs';
+import { makeReparsePoint, removeReparsePoints } from './fixtures/reparse-point.mjs';
 
 const cases = readContract('fixtures', 'packages', 'cases.json').cases;
 const caseOf = (id) => cases.find((c) => c.id === id);
@@ -20,7 +21,10 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'pluginkit-verifier-'));
 });
 
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  removeReparsePoints();
+  rmSync(root, { recursive: true, force: true });
+});
 
 function copyOf(name) {
   const target = join(root, name);
@@ -122,6 +126,18 @@ describe('a release package', () => {
     assert.equal(result.outcome, PackageOutcomes.LinkRefused);
     assert.equal(result.detail, 'bin is a link');
   });
+
+  // Slice S19: every Windows reparse point is refused, as .NET refuses it, and not only links and junctions.
+  for (const kind of ['file', 'directory']) {
+    test(`with a ${kind} that is a reparse point is link-refused`, async (t) => {
+      const source = copyOf('P01-release-valid');
+      const skipped = makeReparsePoint(join(source, 'bin', 'placeholder'), kind);
+      if (skipped !== undefined) return t.skip(skipped);
+      const result = await PackageVerifier.verify(source, skip);
+      assert.equal(result.outcome, PackageOutcomes.LinkRefused);
+      assert.equal(result.detail, 'bin/placeholder is a link');
+    });
+  }
 });
 
 describe('a cancelled verification', () => {
@@ -130,6 +146,36 @@ describe('a cancelled verification', () => {
       await assert.rejects(PackageVerifier.verify(packagePath(name), { allowDevelopment: true, skipSignature: true }, AbortSignal.abort()),
         { name: 'AbortError' }, name);
     }
+  });
+});
+
+describe('isReparsePoint', () => {
+  test('finds a reparse point by its parent\'s listing, however the name is spelled', async (t) => {
+    writeFileSync(join(root, 'plain.txt'), 'x');
+    const skipped = makeReparsePoint(join(root, 'Placeholder.txt'), 'file');
+    if (skipped !== undefined) return t.skip(skipped);
+    for (const name of ['Placeholder.txt', 'PLACEHOLDER.TXT', 'placeholder.txt. ']) {
+      assert.equal(await isReparsePoint(join(root, name)), true, name);
+      assert.equal(isReparsePointSync(join(root, name)), true, name);
+    }
+    for (const name of ['plain.txt', 'absent.txt', 'Placeholder']) {
+      assert.equal(await isReparsePoint(join(root, name)), false, name);
+      assert.equal(isReparsePointSync(join(root, name)), false, name);
+    }
+  });
+
+  test('is false when the parent cannot be listed', async () => {
+    assert.equal(await isReparsePoint(join(root, 'missing', 'x')), false);
+    assert.equal(isReparsePointSync(join(root, 'missing', 'x')), false);
+  });
+
+  test('PackageFiles.read refuses a file that is a reparse point', async (t) => {
+    const source = copyOf('P02-development-valid');
+    const d = JSON.parse(readFileSync(join(source, 'plugin-package.json'), 'utf8'));
+    const skipped = makeReparsePoint(join(source, 'placeholder.txt'), 'file');
+    if (skipped !== undefined) return t.skip(skipped);
+    await assert.rejects(PackageFiles.read(source, d, 'placeholder.txt', 1 << 20),
+      (e) => e instanceof PackageFileError && e.message === 'placeholder.txt is missing or is a link');
   });
 });
 

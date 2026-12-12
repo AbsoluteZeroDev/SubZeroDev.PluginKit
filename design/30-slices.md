@@ -214,3 +214,20 @@ Acceptance:
 - S18.2 `finishedAt` is compared with `startedAt` on the written text at tick precision in both hosts, so
   both give the same problems for the same envelope, a leap second included.
 Out of scope: leap seconds anywhere but `23:59:60` UTC, which the contract's format rejects.
+
+## S19 — Windows reparse points
+Status: done
+Delivers: as a host, I refuse a package holding a Windows reparse point of any kind, as the .NET host does.
+Touches: `host/files`, `host/verifier`, `host/discovery`, `host/invocation`, `host/envelope`, `package`
+Depends on: S10, S12, S13
+Acceptance:
+- S19.1 On Windows the Node verifier returns `link-refused` (`{path} is a link`) for a file or directory in
+  the package that is a reparse point other than a link or junction, where it threw `EACCES` or hashed the
+  file before.
+- S19.2 The Node builder refuses such a file as a link, and discovery, entrypoint resolution,
+  `PackageFiles.read` and the envelope's artifact check treat it as they treat a link.
+- S19.3 The check reads the parent directory's listing, so it needs no helper call, matches a name however
+  Windows would spell it, and is a no-op off Windows.
+Out of scope: the plugin-side `ArtifactWriter.register`; the .NET hard-link gap (Open questions).
+Evidence: Windows tests make a reparse point with a third-party tag (`test/fixtures/set-reparse-point.ps1`)
+and see the verifier, the builder and `PackageFiles.read` refuse it; they skip off Windows.

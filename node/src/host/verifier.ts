@@ -9,7 +9,7 @@ import { canonicalSha256Hex, tryParseStrictJson, type JsonValue } from '../json.
 import type { PluginManifest } from '../model.js';
 import { PackageBuilder, PackageModes, type PackageDescriptor, type PackageFile } from '../package.js';
 import { validateContract, type ContractSchemaName } from '../schemas/index.js';
-import { isInside, isReallyInside, linkCount, openNoLink } from './files.js';
+import { isInside, isReallyInside, isReparsePoint, linkCount, openNoLink } from './files.js';
 import type { ExtensionDescriptor } from './model.js';
 
 /** Verification outcomes, in the order the profile checks them. */
@@ -235,17 +235,21 @@ async function checkFile(path: string, file: PackageFile, signal?: AbortSignal):
 }
 
 // Relative paths, with forward slashes, of every non-directory entry under `root`, in the .NET walk's order: a
-// stack of directories, each listed in the order the file system returns. Throws LinkRefused on any symbolic
-// link or junction. Other Windows reparse points are read as what they appear to be (design/10-design.md).
+// stack of directories, each listed in the order the file system returns. Throws LinkRefused on any link or
+// Windows reparse point, as .NET does: the listing marks every reparse point as a link (see isReparsePoint),
+// and it is judged before lstat, which cannot open one that no file system filter serves.
 async function walk(root: string): Promise<string[]> {
-  if ((await lstat(root)).isSymbolicLink()) throw new LinkRefused('the package directory is itself a link');
+  if (await isReparsePoint(root) || (await lstat(root)).isSymbolicLink()) {
+    throw new LinkRefused('the package directory is itself a link');
+  }
   const result: string[] = [];
   const pending = [root];
   while (pending.length > 0) {
     const directory = pending.pop()!;
-    for (const name of await readdir(directory)) {
-      const full = join(directory, name);
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const full = join(directory, entry.name);
       const path = relative(root, full).replaceAll('\\', '/');
+      if (entry.isSymbolicLink()) throw new LinkRefused(`${path} is a link`);
       const info = await lstat(full);
       if (info.isSymbolicLink()) throw new LinkRefused(`${path} is a link`);
       if (!isInside(root, full)) throw new LinkRefused(`${path} resolves outside the package`);

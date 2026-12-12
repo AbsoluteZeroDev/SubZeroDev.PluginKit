@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { PackageBuilder, PackageModes, parseStrictJson, validateContract } from '../dist/index.js';
 import { readVectors, repoRoot } from './corpus.mjs';
+import { makeReparsePoint, removeReparsePoints } from './fixtures/reparse-point.mjs';
 
 let root;
 
@@ -13,7 +14,10 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'pluginkit-package-'));
 });
 
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  removeReparsePoints();
+  rmSync(root, { recursive: true, force: true });
+});
 
 const sha256 = (content) => createHash('sha256').update(content).digest('hex');
 
@@ -118,6 +122,16 @@ test('a linked file is refused', async (t) => {
     return;
   }
   await assert.rejects(PackageBuilder.writeDescriptor(root), /link\.txt is a link/);
+});
+
+// A reparse point that is not a link (a cloud placeholder, say) is refused as the .NET builder refuses it
+// (slice S19).
+test('a Windows reparse point is refused as a link', async (t) => {
+  writeFiles(root, { 'plugin.json': manifest('reparse.plugin', '1.0.0') });
+  const skipped = makeReparsePoint(join(root, 'placeholder.txt'), 'file');
+  if (skipped !== undefined) return t.skip(skipped);
+  await assert.rejects(PackageBuilder.writeDescriptor(root), /placeholder\.txt is a link/);
+  assert.ok(!existsSync(join(root, PackageBuilder.fileName)));
 });
 
 test('a linked directory is refused', async () => {
