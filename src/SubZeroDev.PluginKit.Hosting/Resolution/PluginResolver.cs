@@ -403,33 +403,40 @@ public static class PluginResolver
         return components;
     }
 
-    /// <summary>Dependencies first; ties keep input order. The resolved set is acyclic by construction.</summary>
+    /// <summary>
+    /// Dependencies first; ties keep input order. The resolved set is acyclic by construction. A
+    /// depth-first post-order kept on an explicit stack, so a deep chain cannot overflow the call stack.
+    /// </summary>
     private static List<int> TopologicalOrder(List<int> vertices, Func<int, IEnumerable<int>> dependencies)
     {
         var order = new List<int>();
-        var done = new HashSet<int>();
-        var visiting = new HashSet<int>();
-
-        void Visit(int v)
+        var seen = new HashSet<int>();
+        foreach (var root in vertices.Order())
         {
-            if (done.Contains(v) || !visiting.Add(v))
+            if (!seen.Add(root))
             {
-                return;
+                continue;
             }
 
-            foreach (var d in dependencies(v))
+            var work = new Stack<(int Vertex, List<int> Next, int Position)>();
+            work.Push((root, [.. dependencies(root)], 0));
+            while (work.Count > 0)
             {
-                Visit(d);
+                var (v, next, position) = work.Pop();
+                if (position < next.Count)
+                {
+                    work.Push((v, next, position + 1));
+                    var d = next[position];
+                    if (seen.Add(d))
+                    {
+                        work.Push((d, [.. dependencies(d)], 0));
+                    }
+
+                    continue;
+                }
+
+                order.Add(v);
             }
-
-            visiting.Remove(v);
-            done.Add(v);
-            order.Add(v);
-        }
-
-        foreach (var v in vertices.Order())
-        {
-            Visit(v);
         }
 
         return order;
