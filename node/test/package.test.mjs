@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
@@ -145,7 +145,7 @@ test('a linked directory is refused', async () => {
     await assert.rejects(PackageBuilder.writeDescriptor(root), /lib\/linked is a link/);
     assert.ok(!existsSync(join(root, PackageBuilder.fileName)));
   } finally {
-    rmSync(join(root, 'lib', 'linked'), { force: true, recursive: false });
+    removeLink(join(root, 'lib', 'linked'));
     rmSync(outside, { recursive: true, force: true });
   }
 });
@@ -157,7 +157,7 @@ test('a linked directory is refused even when it is empty', async () => {
     symlinkSync(outside, join(root, 'empty'), 'junction');
     await assert.rejects(PackageBuilder.writeDescriptor(root), /empty is a link/);
   } finally {
-    rmSync(join(root, 'empty'), { force: true, recursive: false });
+    removeLink(join(root, 'empty'));
     rmSync(outside, { recursive: true, force: true });
   }
 });
@@ -166,6 +166,18 @@ test('an aborted signal stops the build', async () => {
   writeFiles(root, { 'plugin.json': manifest('abort.plugin', '1.0.0') });
   await assert.rejects(PackageBuilder.writeDescriptor(root, { signal: AbortSignal.abort() }), { name: 'AbortError' });
 });
+
+// Deletes a link to a directory, never what it points at. Newer Node rejects rmSync on one (EISDIR) even
+// without recursion; Windows removes a junction as a directory.
+function removeLink(path) {
+  try {
+    unlinkSync(path);
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    if (error.code !== 'EISDIR' && error.code !== 'EPERM') throw error;
+    rmdirSync(path);
+  }
+}
 
 function manifest(id, version) {
   return JSON.stringify({ schemaVersion: '1.0.0', id, name: 'Test', version, description: 'A test plugin.', license: 'MIT', commands: [] });
