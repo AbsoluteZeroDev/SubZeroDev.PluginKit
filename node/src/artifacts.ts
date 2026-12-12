@@ -5,6 +5,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { canonicalize } from './json.js';
 import type { ArtifactReference, PluginCommand } from './model.js';
+import { isReparsePoint } from './reparse.js';
 
 /** Options for one artifact write. */
 export interface ArtifactWriteOptions {
@@ -67,12 +68,15 @@ export class ArtifactWriter {
     return this.write(name, relativePath, bytes, { ...options, mediaType: options.mediaType ?? 'application/json' });
   }
 
-  /** Records a file the plugin already wrote under the output directory. Links are refused. */
+  /**
+   * Records a file the plugin already wrote under the output directory. Links and other Windows reparse points,
+   * such as cloud placeholders, are refused: a host refuses them as artifacts too.
+   */
   async register(name: string, relativePath: string, options: ArtifactWriteOptions = {}): Promise<ArtifactReference> {
     checkName(name);
     const full = this.#resolve(relativePath);
     const info = await lstat(full).catch(() => undefined);
-    if (!info?.isFile()) {
+    if (!info?.isFile() || await isReparsePoint(full)) {
       throw new Error(`artifact ${relativePath} is not a regular file in the output directory`);
     }
 

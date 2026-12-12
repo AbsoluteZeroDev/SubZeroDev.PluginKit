@@ -194,6 +194,40 @@ public sealed class AuthoringTests : IDisposable
     }
 
     [Fact]
+    public async Task Register_records_a_file_the_plugin_wrote()
+    {
+        var writer = new ArtifactWriter(root, null);
+        File.WriteAllText(Path.Combine(root, "made.txt"), "made");
+        var reference = await writer.RegisterAsync("made", "made.txt", "text/plain");
+        Assert.Equal("made.txt", reference.Path);
+        Assert.Equal(4, reference.Bytes);
+    }
+
+    [Fact]
+    public async Task Register_refuses_a_reparse_point()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // Reparse points are Windows only.
+        }
+
+        var path = Path.Combine(root, "placeholder.txt");
+        File.WriteAllBytes(path, []);
+        try
+        {
+            ReparsePoint.Set(path);
+            var writer = new ArtifactWriter(root, null);
+            var refused = await Assert.ThrowsAsync<FileNotFoundException>(() => writer.RegisterAsync("x", "placeholder.txt"));
+            Assert.Contains("placeholder.txt is not a regular file", refused.Message, StringComparison.Ordinal);
+            Assert.Empty(writer.Written);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task Dry_run_reaches_the_handler()
     {
         var dryRun = false;

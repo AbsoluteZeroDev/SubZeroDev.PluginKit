@@ -231,3 +231,20 @@ Acceptance:
 Out of scope: the plugin-side `ArtifactWriter.register`; the .NET hard-link gap (Open questions).
 Evidence: Windows tests make a reparse point with a third-party tag (`test/fixtures/set-reparse-point.ps1`)
 and see the verifier, the builder and `PackageFiles.read` refuse it; they skip off Windows.
+
+## S20 — Registered artifacts that are reparse points
+Status: done
+Delivers: as a plugin author, `register` refuses a file that is a Windows reparse point of any kind, in both
+libraries, so a plugin never reports an artifact the host would refuse.
+Touches: `artifacts` and a new `reparse` module outside `host/` (Node), `ArtifactWriter` (.NET)
+Depends on: S19
+Acceptance:
+- S20.1 .NET `ArtifactWriter.RegisterAsync` throws `FileNotFoundException` (`artifact {path} is not a regular
+  file in the output directory`) for a file with `FileAttributes.ReparsePoint`, not only for a link, and
+  records nothing.
+- S20.2 Node `ArtifactWriter.register` gives the same refusal, using the parent-listing check from S19,
+  which moves out of `host/files` so the package root still loads no host module.
+Out of scope: the .NET hard-link gap (Open questions).
+Evidence: on Windows both suites give a file a third-party reparse tag and see `register` refuse it; the .NET
+test fails without the attribute check. A served placeholder cannot be made in a test, so the Node check is
+covered by S19's listing tests.

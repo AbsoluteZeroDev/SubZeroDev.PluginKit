@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { ArtifactWriter } from '../dist/index.js';
+import { makeReparsePoint, removeReparsePoints } from './fixtures/reparse-point.mjs';
 
 let root;
 
@@ -12,7 +13,10 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'pluginkit-artifacts-'));
 });
 
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  removeReparsePoints();
+  rmSync(root, { recursive: true, force: true });
+});
 
 const sha256 = (content) => createHash('sha256').update(content).digest('hex');
 
@@ -91,6 +95,17 @@ test('register refuses a link', async (t) => {
     return;
   }
   await assert.rejects(new ArtifactWriter(root).register('x', 'link.txt'), /is not a regular file/);
+});
+
+test('register refuses a Windows reparse point', async (t) => {
+  const skip = makeReparsePoint(join(root, 'placeholder.txt'), 'file');
+  if (skip) {
+    t.skip(skip);
+    return;
+  }
+  const writer = new ArtifactWriter(root);
+  await assert.rejects(writer.register('x', 'placeholder.txt'), /artifact placeholder.txt is not a regular file/);
+  assert.deepEqual(writer.written, []);
 });
 
 for (const path of ['../escape.txt', '/abs.txt', '\\abs.txt', 'a/../../b.txt', 'a\\..\\b.txt', 'C:/x.txt', 'C:x.txt', './x.txt', 'a/./b.txt', '', ' ']) {
