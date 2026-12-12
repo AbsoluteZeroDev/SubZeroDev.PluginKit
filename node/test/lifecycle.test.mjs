@@ -535,6 +535,77 @@ describe('the lifecycle without a running plugin', () => {
   });
 });
 
+// Install and uninstall against a lock with an entry that no longer verifies (slice S16): fixture.tools,
+// fixture.user, which requires it, and fixture.broken, whose package is gone and which sorts first.
+describe('a lock with an entry that no longer verifies', () => {
+  const userId = 'fixture.user';
+  const brokenId = 'fixture.broken';
+  let pkg;
+  let pluginHost;
+
+  beforeEach(async () => {
+    pkg = await createPackage(fixtures[0]);
+    const user = join(pkg.root, 'user');
+    cpSync(pkg.source, user, { recursive: true });
+    rewrite(join(user, 'plugin.json'), (m) => {
+      m.id = userId;
+    });
+    rewrite(join(user, 'extension.json'), (m) => {
+      m.pluginId = userId;
+      m.dependencies = [{ id: pluginId, range: '>=1.0.0' }];
+    });
+    rmSync(join(user, PackageBuilder.fileName));
+    await PackageBuilder.writeDescriptor(user, { mode: 'development' });
+
+    const grant = { allowDevelopment: true };
+    pluginHost = new PluginHost(pkg.options(new GrantPolicy({ [pluginId]: grant, [userId]: grant })));
+    for (const source of [pkg.source, user]) {
+      const install = await pluginHost.install(source);
+      assert.ok(install.succeeded, install.reason);
+    }
+
+    const store = new PluginStore(pkg.storeRoot);
+    const committed = store.readLock();
+    await store.commitLock({
+      ...committed,
+      generation: committed.generation + 1,
+      plugins: [{
+        id: brokenId, version: '1.0.0', contentDigest: `sha256:${'0'.repeat(64)}`, mode: 'development',
+        path: join(pkg.root, 'gone'), grantedCapabilities: [], grantedSecrets: [],
+      }, ...committed.plugins],
+    });
+  });
+
+  afterEach(async () => {
+    await pluginHost[Symbol.asyncDispose]();
+    pkg.dispose();
+  });
+
+  test('uninstall sees a dependent listed after a broken entry', async () => {
+    const result = await pluginHost.uninstall(pluginId);
+    assert.equal(result.succeeded, false);
+    assert.equal(result.reason, `${userId}@1.0.0 requires ${pluginId}`);
+  });
+
+  test('the broken entry can be uninstalled', async () => {
+    const result = await pluginHost.uninstall(brokenId);
+    assert.ok(result.succeeded, result.reason);
+    assert.equal(new PluginStore(pkg.storeRoot).readLock().plugins.some((p) => p.id === brokenId), false);
+  });
+
+  test('install still fails on the broken entry', async () => {
+    const result = await pluginHost.install(pkg.source);
+    assert.equal(result.succeeded, false);
+    assert.ok(result.reason.startsWith(`locked plugin ${brokenId} no longer verifies: `), result.reason);
+  });
+});
+
+function rewrite(path, change) {
+  const manifest = JSON.parse(readFileSync(path, 'utf8'));
+  change(manifest);
+  writeFileSync(path, JSON.stringify(manifest));
+}
+
 describe('PackageDiscovery', () => {
   let root;
 

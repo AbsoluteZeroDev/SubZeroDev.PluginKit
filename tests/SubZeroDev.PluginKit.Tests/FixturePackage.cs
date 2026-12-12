@@ -217,7 +217,7 @@ internal sealed class FixturePackage : IDisposable
             .Select(d => Path.Combine(d.Trim('"'), name))
             .FirstOrDefault(File.Exists);
 
-    private static void CopyDirectory(string from, string to)
+    internal static void CopyDirectory(string from, string to)
     {
         Directory.CreateDirectory(to);
         foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))

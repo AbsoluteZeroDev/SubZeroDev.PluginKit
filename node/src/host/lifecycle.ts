@@ -616,21 +616,28 @@ export class PluginHost implements AsyncDisposable {
     }
   }
 
+  // Every locked plugin that still verifies, and the first problem with one that does not. All of them are
+  // verified, so that uninstall sees a dependent listed after a broken entry.
   async #verifyLocked(lock: PluginLock, signal?: AbortSignal): Promise<{ verified: PackageVerification[]; problem?: string }> {
     const verified: PackageVerification[] = [];
+    let problem: string | undefined;
     for (const entry of lock.plugins) {
       let verification: PackageVerification;
       try {
         verification = await PackageVerifier.verify(this.#options.store.directoryOf(entry), this.#packagePolicy, signal);
       } catch (error) {
         if (!(error instanceof PackageFileError)) throw error;
-        return { verified, problem: `${entry.id}: ${error.message}` };
+        problem ??= `${entry.id}: ${error.message}`;
+        continue;
       }
       const mismatch = lockMismatch(entry, verification);
-      if (mismatch !== undefined) return { verified, problem: `locked plugin ${entry.id} no longer verifies: ${mismatch}` };
+      if (mismatch !== undefined) {
+        problem ??= `locked plugin ${entry.id} no longer verifies: ${mismatch}`;
+        continue;
+      }
       verified.push(verification);
     }
-    return { verified };
+    return problem === undefined ? { verified } : { verified, problem };
   }
 
   async #activateOne(slot: Slot, signal: AbortSignal | undefined): Promise<void> {

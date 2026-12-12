@@ -181,7 +181,7 @@ Acceptance:
 Out of scope: a link swapped in after the check (the plugin has exited when its envelope is checked).
 
 ## S16 — Uninstall checks every locked plugin
-Status: todo
+Status: done
 Delivers: as a host, I cannot uninstall a plugin that another locked plugin requires, whatever else in the
 lock fails to verify.
 Touches: `host/lifecycle`, .NET `PluginHost`
