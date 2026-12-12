@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { parseStrictJson, type JsonValue } from '../json.js';
 import { EnvelopeStatus, type PluginCommand, type ResultEnvelope } from '../model.js';
 import { validateContract, type SchemaSet } from '../schemas/index.js';
-import { isReallyInsideSync, PackageFileError, PackageFiles } from './files.js';
+import { isReallyInsideSync, isReparsePointSync, PackageFileError, PackageFiles } from './files.js';
 
 /** A command's input or output schema: a set that holds it, and its `$id` there. */
 export interface CommandSchema {
@@ -151,7 +151,7 @@ function checkArtifacts(envelope: ResultEnvelope, expectation: EnvelopeExpectati
     let size: number;
     try {
       const info = lstatSync(full);
-      if (!info.isFile()) throw new Error('not a file');
+      if (!info.isFile() || isReparsePointSync(full)) throw new Error('not a file');
       size = info.size;
     } catch {
       problems.push(`artifact ${artifact.name} is missing or is a link`);

@@ -136,12 +136,20 @@ function formatDescriptor(descriptor: PackageDescriptor): string {
   return JSON.stringify(descriptor, null, 2).replaceAll('+', '\\u002B') + '\n';
 }
 
-/** Every regular file under `directory`, as `/`-separated paths relative to the root. */
+/**
+ * Every regular file under `directory`, as `/`-separated paths relative to the root. Refuses any link or
+ * Windows reparse point, as the .NET builder does: the listing marks every reparse point as a link, which
+ * lstat does not.
+ */
 async function listFiles(root: string, prefix: string): Promise<string[]> {
   const found: string[] = [];
   const directory = prefix === '' ? root : join(root, ...prefix.split('/'));
-  for (const name of await readdir(directory)) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const name = entry.name;
     const relativePath = prefix === '' ? name : `${prefix}/${name}`;
+    if (entry.isSymbolicLink()) {
+      throw new Error(`${relativePath} is a link; packages cannot contain links`);
+    }
     const info = await lstat(join(directory, name));
     if (info.isSymbolicLink()) {
       throw new Error(`${relativePath} is a link; packages cannot contain links`);

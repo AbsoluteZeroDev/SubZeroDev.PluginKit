@@ -30,7 +30,8 @@ the .NET member's behaviour is the specification and the Node one must match it.
 7. `host/verifier`: the checks run in the .NET `PackageVerifier` order and the first failure is the outcome;
    the outcome and its detail are the strings the .NET verifier returns for the same package.
 8. `host/verifier`: a listed file that is a symbolic link, a junction or has more than one hard link is
-   refused (`link-refused`), on every platform, at the point in the check order where .NET reports it.
+   refused (`link-refused`), on every platform, at the point in the check order where .NET reports it. On
+   Windows any other reparse point in the package is refused the same way, as .NET refuses it.
 9. `host/resolver`: given the same candidates, host and pins, the Node resolver returns the same outcomes,
    reasons, disabled contributions and activation order as the .NET resolver.
 10. `host/policy`: `DenyAllPolicy` allows nothing. A grant never yields `elevated-privileges`. Granted
@@ -496,8 +497,7 @@ the same cases Node throws `StoreBusyError`. It treats `UnauthorizedAccessExcept
 
 ## Unresolved
 
-- `EnvelopeExpectation` and `EnvelopeCheck` beyond the members listed: copied from the .NET records in S12,
-  and this file is updated in that PR.
+None.
 
 ## Gates
 
