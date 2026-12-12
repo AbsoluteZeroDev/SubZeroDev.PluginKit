@@ -205,7 +205,7 @@ Acceptance:
 Out of scope: other recursion in the hosts.
 
 ## S18 — Leap-second timestamps
-Status: todo
+Status: done
 Delivers: as a host, I check an envelope stamped during a leap second instead of failing on it.
 Touches: `json` (.NET `ContractJson`), .NET `EnvelopeValidator`
 Depends on: S12

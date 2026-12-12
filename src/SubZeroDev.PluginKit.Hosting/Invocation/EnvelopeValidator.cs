@@ -92,7 +92,9 @@ public static partial class EnvelopeValidator
             problems.Add($"data is {dataBytes} bytes; the cap is {MaxDataBytes}");
         }
 
-        if (parsed.FinishedAt < parsed.StartedAt)
+        if (string.CompareOrdinal(
+                TimestampKey(envelope.GetProperty("finishedAt").GetString()!),
+                TimestampKey(envelope.GetProperty("startedAt").GetString()!)) < 0)
         {
             problems.Add("finishedAt is before startedAt");
         }
@@ -187,6 +189,17 @@ public static partial class EnvelopeValidator
 
     private static string StripPrefix(string sha256) =>
         sha256.StartsWith("sha256:", StringComparison.Ordinal) ? sha256["sha256:".Length..] : sha256;
+
+    /// <summary>
+    /// A key that sorts a contract timestamp (UTC, <c>Z</c>, up to nine fraction digits) at tick precision: the
+    /// fraction is cut or padded to seven digits. It works on the text, so a leap second (<c>23:59:60</c>) sorts
+    /// after all of <c>23:59:59</c>, as it does in the Node host.
+    /// </summary>
+    private static string TimestampKey(string timestamp)
+    {
+        var fraction = timestamp.Length > 20 ? timestamp[20..^1] : string.Empty;
+        return string.Concat(timestamp.AsSpan(0, 19), (fraction + "0000000").AsSpan(0, 7));
+    }
 
     /// <summary>
     /// Parses an ISO-8601 duration as the manifest's <c>duration</c> pattern allows. A year counts as

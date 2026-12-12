@@ -200,7 +200,8 @@ function stripPrefix(sha256: string): string {
 }
 
 // A sortable key for a contract timestamp (UTC, Z, up to nine fraction digits), at .NET's tick precision: the
-// fraction is cut or padded to seven digits, as .NET reads it.
+// fraction is cut or padded to seven digits, as .NET reads it. It works on the text, so a leap second (23:59:60)
+// sorts after all of 23:59:59, as it does in the .NET host.
 function timestampKey(timestamp: string): string {
   const fraction = timestamp.length > 20 ? timestamp.slice(20, -1) : '';
   return timestamp.slice(0, 19) + (fraction + '0000000').slice(0, 7);
